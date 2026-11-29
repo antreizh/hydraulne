@@ -2159,18 +2159,30 @@ function nodal(n, N) { N *= d2r; switch (n) { case "M2": case "N2": case "MU2": 
 const HARM_DPHI = 7.5, HARM_DZ = 0.09;
 function harmonic(ms) { const a = astro(ms); let z = Z0 + HARM_DZ; for (const [n, A, g] of CONST) { const D = DOOD[n], [f, u] = nodal(n, a.N); const V = D[0] * a.tau + D[1] * a.s + D[2] * a.h + D[3] * a.p + D[4] * a.pp + D[5]; z += f * A * Math.cos((V + u - g - (D[0] === 2 ? HARM_DPHI : 0)) * d2r); } return z; }
 function harmonicExtrema(ms0, ms1) { const out = []; const st = 60000; let p = harmonic(ms0 - st), c = harmonic(ms0); for (let t = ms0 + st; t <= ms1; t += st) { const n = harmonic(t); if ((c - p) * (n - c) < 0) out.push({ t: t - st, high: c > p, h: c, c: null, approx: true }); p = c; c = n; } return out; }
-// liste d'extrema couvrant [ms-30h, ms+30h], SHOM si disponible, sinon harmonique
+// liste d'extrema couvrant [ms-30h, ms+30h], SHOM si disponible, sinon harmonique.
+// Mis en cache : la recherche harmonique (pas d'1 min) est coûteuse ; sans cache, au-delà des horaires SHOM,
+// elle était refaite des milliers de fois par image et figeait la page.
+const HXDAY = new Map(), XBUCKET = new Map();
+function harmonicDay(d) { // extrema harmoniques du jour d (tranche de 24 h UTC), calculés une seule fois
+  let v = HXDAY.get(d); if (!v) { v = harmonicExtrema(d * 24 * H, (d + 1) * 24 * H - 60000); HXDAY.set(d, v); } return v;
+}
+function clearExtremaCache() { XBUCKET.clear(); }
 function extremaAround(ms) {
-  const lo = ms - 30 * H, hi = ms + 30 * H;
+  const bucket = Math.floor(ms / H); let out = XBUCKET.get(bucket); if (out) return out;
+  const lo = (bucket - 30) * H, hi = (bucket + 31) * H;
   const shom = EXT.filter(e => e.t >= lo - 7 * H && e.t <= hi + 7 * H);
-  if (shom.length && shom[0].t <= lo && shom[shom.length - 1].t >= hi) return shom;
-  let out = shom.slice();
-  const first = shom.length ? shom[0].t : hi + 7 * H, last = shom.length ? shom[shom.length - 1].t : lo - 7 * H;
-  if (first > lo) out = harmonicExtrema(lo - 7 * H, first - H).concat(out);
-  if (last < hi) out = out.concat(harmonicExtrema(last + H, hi + 7 * H));
-  // coefficient approché pour les PM harmoniques
-  for (let i = 0; i < out.length; i++) if (out[i].high && out[i].c == null) { const prev = out[i - 1], next = out[i + 1]; const lw = prev && next ? (prev.h + next.h) / 2 : (prev || next || { h: Z0 - 2 }).h; out[i].c = Math.round((out[i].h - lw) / 6.25 * 100); out[i].approx = true; }
-  return out.sort((a, b) => a.t - b.t);
+  if (shom.length && shom[0].t <= lo && shom[shom.length - 1].t >= hi) out = shom;
+  else {
+    out = shom.map(e => e);
+    const first = shom.length ? shom[0].t : Infinity, last = shom.length ? shom[shom.length - 1].t : -Infinity;
+    for (let d = Math.floor((lo - 7 * H) / (24 * H)); d <= Math.floor((hi + 7 * H) / (24 * H)); d++)
+      for (const x of harmonicDay(d)) if (x.t >= lo - 7 * H && x.t <= hi + 7 * H && (x.t < first - H || x.t > last + H)) out.push(Object.assign({}, x));
+    out.sort((p, q) => p.t - q.t);
+    // coefficient approché pour les PM harmoniques
+    for (let i = 0; i < out.length; i++) if (out[i].high && out[i].c == null) { const prev = out[i - 1], next = out[i + 1]; const lw = prev && next ? (prev.h + next.h) / 2 : (prev || next || { h: Z0 - 2 }).h; out[i].c = Math.round((out[i].h - lw) / 6.25 * 100); out[i].approx = true; }
+  }
+  if (XBUCKET.size > 400) XBUCKET.clear();
+  XBUCKET.set(bucket, out); return out;
 }
 // niveau de Brest : cosinus entre extrema successifs
 function brestCtx(ms) {
@@ -2360,7 +2372,7 @@ const coverFrac = i => { const sea = Math.max(0, 1 - sN[i] / 2500); const base =
 // ===== Particules libres sur tout l'estuaire =====
 // Position (x, y) en mètres ; direction = tangente lissée du chenal au nœud le plus proche ; vitesse = celle de ce nœud,
 // modulée par un profil transversal ; tirage uniforme sur la surface en eau (nœud pondéré par la largeur, offset latéral, test dans l'emprise).
-const NP = 6000;
+const NP = 6000; let NPA = NP, costEMA = 0; // NPA : particules réellement animées, réduites si l'appareil peine
 const P = { x: new Float32Array(NP), y: new Float32Array(NP), age: new Float32Array(NP), life: new Float32Array(NP), px: new Float32Array(NP), py: new Float32Array(NP), i: new Int16Array(NP) };
 const TANG = nodeM.map((n, i) => { let sx = 0, sy = 0; for (let k = -4; k <= 4; k++) { const j = Math.min(N - 1, Math.max(0, i + k)); const a = nodeM[Math.max(0, j - 1)], b = nodeM[Math.min(N - 1, j + 1)]; sx += b.x - a.x; sy += b.y - a.y; } const l = Math.hypot(sx, sy) || 1; return [sx / l, sy / l]; });
 const CDF = (() => { const c = [0]; for (let i = 1; i < N; i++) c.push(c[i - 1] + (BANK[i].L + BANK[i].R + BANK[i - 1].L + BANK[i - 1].R) / 2); return c.map(v => v / c[N - 1]); })();
@@ -2419,16 +2431,25 @@ function waterPoly(c) {
 
 let lastTS = 0, realNow = Date.now(), frameNo = 0;
 const modelTime = () => realNow + app.offH * H;
+// Widget invisible (onglet caché de l'appli, page en arrière-plan, carte hors de l'écran) : on suspend le calcul
+// pour ne pas occuper le processeur commun à la page qui l'accueille ; reprise dès qu'il redevient visible.
+let omVisible = true;
+try { new IntersectionObserver(es => { for (const e of es) omVisible = e.isIntersecting; }).observe(document.querySelector(".mapframe")); } catch (e) { }
+function omSleeping() { return !REC.active && (document.hidden || !omVisible || omW() === 0); }
 function frame(ts) {
+  if (omSleeping()) { lastTS = 0; if (!app.playing) realNow = Date.now(); setTimeout(() => requestAnimationFrame(frame), 400); return; }
   const dtReal = REC.active && REC.mode === "hme" ? 1 / 30 : (lastTS ? Math.min(0.1, (ts - lastTS) / 1000) : 0); lastTS = ts; frameNo++; // encodeur logiciel : pas de temps fixe = 1 image vidéo
   if (app.playing) app.offH += dtReal * app.secPerSec / 3600; else realNow = Date.now();
   if (app.playing && !REC.active && app.playEnd && modelTime() >= app.playEnd) { app.offH = (app.playEnd - realNow) / H; app.playing = false; app.playEnd = null; $("recMsg").textContent = "Animation terminée à la fin choisie."; updateModeUI(); }
-  const ms = modelTime();
+  const ms = modelTime(), tWork = performance.now();
   stateAt(ms);
   const dtH = app.playing ? dtReal * app.secPerSec / 3600 : dtReal * 0.07;
   if (mapReady) { projectNodes(); placePK(); draw(dtH); }
   updateUI(ms);
   drawTideMini(ms);
+  // qualité adaptative : si une image coûte trop cher (téléphone lent), moins de particules, pour garder la page réactive
+  costEMA = costEMA ? 0.9 * costEMA + 0.1 * (performance.now() - tWork) : performance.now() - tWork;
+  if (!REC.active && frameNo % 15 === 0) { if (costEMA > 24 && NPA > 1200) NPA = Math.max(1200, Math.round(NPA * 0.75)); else if (costEMA < 10 && NPA < NP) NPA = Math.min(NP, Math.round(NPA * 1.15)); }
   if (REC.active) { try { recCompose(); } catch (e) { if (!REC.err) REC.err = "composition : " + e.message; } recFrame(); recWatchdog(); if (!REC.active) { } else if (REC.err && REC.mode !== "mr") recStop(); else { const pct = Math.min(100, Math.round((ms - REC.start) / (REC.end - REC.start) * 100)); $("recMsg").textContent = `Enregistrement en cours${REC.mode === "hme" ? " (encodeur logiciel, rendu plus lent)" : ""}… ${pct} % · ${fmtDate(ms)} ${fmtClock(ms)}`; if (ms >= REC.end) recStop(); } }
   requestAnimationFrame(frame);
 }
@@ -2444,7 +2465,7 @@ function draw(dtH) {
   const paths = Array.from({ length: BUCKETS }, () => []); const dts = dtH * 3600;
   const umaxAbs = Math.max(0.05, Math.max(-Math.min(...ST.u), Math.max(...ST.u)) * 1.25);
   const nSub = Math.max(1, Math.min(12, Math.ceil(umaxAbs * dts / 40))); const dsub = dts / nSub;
-  for (let k = 0; k < NP; k++) {
+  for (let k = 0; k < NPA; k++) {
     P.age[k] += dtH * 4; if (P.age[k] > P.life[k]) spawn(k, false);
     if (isNaN(P.px[k])) { P.px[k] = projX(P.x[k], P.y[k]); P.py[k] = projY(P.x[k], P.y[k]); }
     let u = 0; const strict = (k + frameNo) % 7 === 0;
@@ -2465,7 +2486,7 @@ function draw(dtH) {
   ctx.drawImage(waterCv, 0, 0, VW, VH);
   ctx.globalCompositeOperation = "source-atop";
   ctx.drawImage(trail, 0, 0, VW, VH);
-  for (let k = 0; k < NP; k += keep) { ctx.fillStyle = bucketColor[bucketOf(ST.u[P.i[k]])]; ctx.fillRect(P.px[k] - dotR, P.py[k] - dotR, 2 * dotR, 2 * dotR); }
+  for (let k = 0; k < NPA; k += keep) { ctx.fillStyle = bucketColor[bucketOf(ST.u[P.i[k]])]; ctx.fillRect(P.px[k] - dotR, P.py[k] - dotR, 2 * dotR, 2 * dotR); }
   ctx.globalCompositeOperation = "source-over";
   drawLock(ctx);
   const rv = app.rv;
@@ -2588,7 +2609,7 @@ function parseShomPaste(txt) {
 const bPaste = $("bPaste"); if (bPaste) bPaste.addEventListener("click", () => {
   const added = parseShomPaste($("paste").value);
   if (!added.length) { $("pasteMsg").textContent = "Aucune ligne reconnue : copiez le tableau de maree.shom.fr (jours + lignes PM/BM)."; return; }
-  EXT = EXT.filter(e => !added.some(a => Math.abs(a.t - e.t) < 30 * 60000)).concat(added).sort((a, b) => a.t - b.t);
+  EXT = EXT.filter(e => !added.some(a => Math.abs(a.t - e.t) < 30 * 60000)).concat(added).sort((a, b) => a.t - b.t); clearExtremaCache();
   try { const prev = JSON.parse(localStorage.getItem("aulne.shom.extra") || "[]"); localStorage.setItem("aulne.shom.extra", JSON.stringify(prev.filter(e => !added.some(a => Math.abs(a.t - e.t) < 30 * 60000)).concat(added))); } catch (e) { }
   $("pasteMsg").textContent = `${added.length} extrema ajoutés (du ${fmtDate(added[0].t)} au ${fmtDate(added[added.length - 1].t)}).`; $("paste").value = ""; buildTable(); updateShomLink();
 });
