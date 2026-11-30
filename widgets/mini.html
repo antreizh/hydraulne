@@ -113,6 +113,14 @@
 #mwm-widget .mwm-ov td{padding:calc(2.5px*var(--k)) 0;vertical-align:middle}
 #mwm-widget .mwm-ov td + td{padding-left:calc(8px*var(--k));color:#1d2b36}
 #mwm-widget .mwm-ov .mwm-pill{font-size:calc(10.5px*var(--k));padding:calc(2px*var(--k)) calc(8px*var(--k))}
+#mwm-widget .mwm-ov h4.mwm-ov-h2{margin:calc(12px*var(--k)) 0 calc(2px*var(--k));padding-top:calc(8px*var(--k));border-top:1px solid #e3e9ee}
+#mwm-widget .mwm-ech{display:grid;grid-template-columns:calc(92px*var(--k)) minmax(0,1fr);gap:calc(8px*var(--k));align-items:start}
+#mwm-widget .mwm-ech svg{display:block;width:100%;height:auto}
+#mwm-widget .mwm-imp{list-style:none;margin:0;padding:0;display:grid;gap:calc(5px*var(--k))}
+#mwm-widget .mwm-imp li{border-left:calc(4px*var(--k)) solid #ccc;padding:calc(2px*var(--k)) calc(4px*var(--k)) calc(2px*var(--k)) calc(7px*var(--k));font-size:calc(10.5px*var(--k));line-height:1.3;color:#1d2b36}
+#mwm-widget .mwm-imp li b{color:#0b3c5d}
+#mwm-widget .mwm-imp li.mwm-ici{background:#e8f4fb;border-radius:0 calc(8px*var(--k)) calc(8px*var(--k)) 0}
+#mwm-widget .mwm-imp li small{display:block;color:#5f7180;font-size:calc(9.5px*var(--k));margin-top:1px}
 #mwm-widget .mwm-ov-x{all:unset;cursor:pointer;position:absolute;top:calc(8px*var(--k));right:calc(10px*var(--k));font-size:calc(18px*var(--k));line-height:1;color:var(--mwm-muted)}
 #mwm-widget .mwm-ov-x:hover,#mwm-widget .mwm-ov-x:focus-visible{color:#1d2b36}
 #mwm-widget .mwm-ancien{opacity:.55;transition:opacity .3s}
@@ -629,6 +637,7 @@
         .sort(function (a, b) { return b.t - a.t; });
       var tMes = Math.max(q[0].t, h.length ? h[0].t : 0);
       if (tMes < tAulne) return;                          // une mesure plus récente est déjà affichée
+      if (h.length) hAulneM = h[0].v / 1000;               // pour l'échelle « Ce que signifie la hauteur »
       function procheDe(t, tol) {
         var best = null;
         h.forEach(function (r) { var d = Math.abs(r.t - t); if (d <= tol && (!best || d < best.d)) best = { r: r, d: d }; });
@@ -703,6 +712,44 @@
       tAulne = tMes; finPrechargement(); memoriserAulne();
   }
 
+  /* « Ce que signifie la hauteur à Châteaulin » (repris du widget Propagation hauteur d'eau de l'Aulne, 30/11/2026) :
+     échelle des conséquences en ville, affichée sous l'échelle de situation ⓘ du niveau de l'Aulne. */
+  var IMPACTS_AULNE = [
+    { h: 0,    col: "#2e9e6a", lbl: "Dans son lit", txt: "Pas de conséquence en ville." },
+    { h: 1.30, col: "#c9a400", lbl: "Chemin de halage fermé", txt: "1,33 m le 31/12/2022 : accès au halage interdit, pas encore de débordement." },
+    { h: 1.50, col: "#e67e22", lbl: "Seuil d'alerte communal", txt: "1,50 m : l'Aulne peut sortir de son lit par endroits." },
+    { h: 1.90, col: "#d64545", lbl: "Quais submergés", txt: "1,97 m le 01/01/2023 ; 2,00 m le 03/01/2024 : quais envahis, bateau poussé sur le quai (D770 vers Port-Launay). Rue Neuve vers 1,94 m." },
+    { h: 2.40, col: "#a3195b", lbl: "Centre-ville touché", txt: "2,39 m le 24/12/2013 (plus haut depuis 2010) ; place de la Résistance vers 2,42 m." },
+    { h: 2.90, col: "#5b2a86", lbl: "Crue majeure", txt: "2,91 m en janvier 1995 ; 3,17 m le 13/12/2000 : environ 400 habitations et des équipements publics touchés en 2000-2001." }
+  ];
+  var hAulneM = null;                                    // dernière hauteur mesurée à Châteaulin (m)
+  function blocHauteurs(fs) {
+    var I = IMPACTS_AULNE, hmin = -0.2, hmax = 3.4, top = 10, bot = 350, xL = 40, wB = 28, svg = "", ici = null;
+    function Y(v) { return bot - (bot - top) * (v - hmin) / (hmax - hmin); }
+    function fr(x, d) { return x.toFixed(d).replace(".", ","); }
+    function txt(x, y, t, att) { return '<text x="' + x + '" y="' + y.toFixed(1) + '" font-size="' + fs + '" ' + (att || "") + ">" + t + "</text>"; }
+    I.forEach(function (c, i) {
+      var h1 = i ? c.h : hmin, h2 = i + 1 < I.length ? I[i + 1].h : hmax;
+      svg += '<rect x="' + xL + '" y="' + Y(h2).toFixed(1) + '" width="' + wB + '" height="' + (Y(h1) - Y(h2)).toFixed(1) + '" fill="' + c.col + '" opacity=".85"/>';
+    });
+    for (var v = 0; v <= 3.01; v += 0.5) svg += '<line x1="' + (xL - 4) + '" x2="' + xL + '" y1="' + Y(v).toFixed(1) + '" y2="' + Y(v).toFixed(1) + '" stroke="#5f7180"/>' +
+      txt(xL - 7, Y(v) + fs * 0.35, fr(v, 1), 'text-anchor="end" fill="#5f7180"');
+    svg += txt(xL - 7, Y(3.3) + fs * 0.35, "m", 'text-anchor="end" fill="#5f7180"');
+    if (hAulneM != null) {
+      var y = Y(Math.max(hmin, Math.min(hmax, hAulneM)));
+      svg += '<line x1="' + (xL - 2) + '" x2="' + (xL + wB + 2) + '" y1="' + y.toFixed(1) + '" y2="' + y.toFixed(1) + '" stroke="#0b3c5d" stroke-width="3.5"/>' +
+        '<path d="M' + (xL + wB + 3) + " " + y.toFixed(1) + " L" + (xL + wB + 10) + " " + y.toFixed(1) + '" stroke="#0b3c5d" stroke-width="1.5"/>' +
+        txt(xL + wB + 12, y - 2, "maintenant", 'fill="#0b3c5d"') + txt(xL + wB + 12, y + fs + 1, fr(hAulneM, 2) + " m", 'fill="#0b3c5d" font-weight="700"');
+      I.forEach(function (c) { if (hAulneM >= c.h) ici = c; });
+    }
+    var li = I.slice().reverse().map(function (c) {
+      return '<li style="border-left-color:' + c.col + '"' + (c === ici ? ' class="mwm-ici"' : "") + "><b>" +
+        (c.h ? "dès " + fr(c.h, 2) + " m · " : "moins de 1,30 m · ") + c.lbl + "</b>" + (c === ici ? " ◀" : "") + "<small>" + c.txt + "</small></li>";
+    }).join("");
+    return '<h4 class="mwm-ov-h2">Ce que signifie la hauteur à Châteaulin</h4><p>Hauteur à l\'échelle du pont routier et conséquences observées en ville.</p>' +
+      '<div class="mwm-ech"><svg viewBox="0 0 165 360" role="img" aria-label="Échelle des hauteurs et de leurs conséquences">' + svg + "</svg>" +
+      '<ol class="mwm-imp">' + li + "</ol></div>";
+  }
   /* ---------------- Échelles de situation (icône ⓘ) ---------------- */
   function lignesRang(list) {
     var prev = 0;
@@ -724,7 +771,8 @@
       } },
     aulne: { titre: "Niveau de l'Aulne · Châteaulin",
       texte: "Hauteur d'eau du moment (dernière mesure, toutes les 5 minutes), comparée aux hauteurs maximales journalières de tous les jours des années 2010 à 2025 (année entière, toutes saisons confondues). Le pourcentage est la part des jours où la hauteur était plus basse.",
-      lignes: function () { return lignesRang(AULNE); } },
+      lignes: function () { return lignesRang(AULNE); },
+      apres: function () { return blocHauteurs(14); } },
     nappe: { titre: "Nappe · Saint-Ségal",
       texte: "Dernier niveau journalier de la nappe, comparé aux mêmes dates (± 10 jours) des années précédentes (depuis 2004). Le pourcentage est la part des années où le niveau était plus bas.",
       lignes: function () { return lignesRang(NAPPE); } }
@@ -738,7 +786,7 @@
     var e = ECHELLES[cle]; if (!e) return;
     ov.setAttribute("aria-label", "Échelle de situation : " + e.titre);
     ov.innerHTML = '<button type="button" class="mwm-ov-x" aria-label="Fermer">×</button><h4>' + e.titre + "</h4><p>" + e.texte + "</p><table>" +
-      e.lignes().map(function (l) { return "<tr><td>" + l[0] + "</td><td>" + l[1] + "</td></tr>"; }).join("") + "</table>";
+      e.lignes().map(function (l) { return "<tr><td>" + l[0] + "</td><td>" + l[1] + "</td></tr>"; }).join("") + "</table>" + (e.apres ? e.apres() : "");
     ov.hidden = false; ov.scrollTop = 0; ouvertePar = btn;
     ov.querySelector(".mwm-ov-x").focus();
   }
