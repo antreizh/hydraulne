@@ -534,12 +534,22 @@
   }
 
   /* ---------------- 4) Aulne ---------------- */
+  /* Statuts de l'Aulne : depuis le 01/12/2026, selon la HAUTEUR d'eau du moment (hmax, en m, à l'échelle du pont
+     routier) et non plus selon un pourcentage ; tranches calées sur l'échelle « Ce que signifie la hauteur ».
+     max (pourcentage) ne sert plus qu'en secours, si la hauteur manque (rang du débit parmi tous les jours depuis 2010). */
   var AULNE = [   // couleurs inversées : étiage en violet/bleu, crue en orange/rouge
-    { max: .10, crit: "Critique (étiage)", col: "#5b2a86" }, { max: .25, crit: "Préoccupant", col: "#2f80c9" },
-    { max: .40, crit: "Vigilance", col: "#1aa39a" }, { max: .75, crit: "Normal", col: "#2e9e6a" },   // normal de 40 à 75 % (29/11/2026)
-    { max: .90, crit: "Vigilance", col: "#e67e22" },
-    { max: 1.01, crit: "Critique (crue)", col: "#c0392b" }
+    { hmax: 0,    max: .10, crit: "Critique (étiage)", col: "#5b2a86" }, { hmax: 0.10, max: .25, crit: "Préoccupant", col: "#2f80c9" },
+    { hmax: 0.20, max: .40, crit: "Vigilance", col: "#1aa39a" }, { hmax: 0.75, max: .75, crit: "Normal", col: "#2e9e6a" },
+    { hmax: 1.50, max: .90, crit: "Vigilance", col: "#e67e22" },
+    { hmax: 99,   max: 1.01, crit: "Critique (crue)", col: "#c0392b" }
   ];
+  // Tranche de hauteur d'un statut de l'Aulne (hmax en m) : « sous 0,00 m », « 0,10 à 0,20 m », « 1,50 m et plus »
+  function trancheH(list, i) {
+    var c = list[i], lo = i ? list[i - 1].hmax : null, f = function (x) { return num(x, 2); };
+    return lo == null ? "sous " + f(c.hmax) + " m" : c.hmax > 50 ? f(lo) + " m et plus" : f(lo) + " à " + f(c.hmax) + " m";
+  }
+  function statutH(list, h) { return list.filter(function (c) { return h < c.hmax; })[0] || list[list.length - 1]; }
+
   /* Mémoire de la dernière mesure affichée (navigateur du visiteur) : le Niveau de l'Aulne s'affiche aussitôt
      avec la mesure précédente, atténué, puis il est remplacé dès que la nouvelle mesure arrive. */
   var CLE_AULNE = "antreizh-mwm-aulne", IDS_AULNE = ["mwm-aulne", "mwm-aulne-debit", "mwm-aulne-var"];
@@ -650,17 +660,19 @@
         return fl + " " + (cm === 0 ? "stable" : signed(cm, 0, " cm")) + " / " + lbl;
       }
       var parts = [cmVs(1, 1, "J-1"), cmVs(7, 3, "J-7")].filter(Boolean);
-      // Situation (étiage … crue) selon la HAUTEUR d'eau du moment (dernière mesure),
-      // classée parmi les hauteurs maximales journalières de tous les jours des années précédentes (année entière).
-      // Repli sur le débit si la hauteur n'est pas disponible.
-      var p = null, base = "";
-      if (h.length && histH.length) {
-        p = rangAnnuel(histH, h[0].t, h[0].v);               // hauteur du moment (dernière mesure), comme le widget Hydro
-        if (p != null) base = "hauteur du moment (" + num(h[0].v / 1000, 2) + " m à " + hm(new Date(h[0].t)) + ")";
+      // Situation (étiage … crue) selon la HAUTEUR d'eau du moment (dernière mesure), en m (depuis le 01/12/2026) ;
+      // en secours, si la hauteur manque : rang du débit des 24 dernières heures parmi tous les jours depuis 2010.
+      var c, titreSit;
+      if (h.length) {
+        c = statutH(AULNE, h[0].v / 1000);
+        titreSit = "Situation selon la hauteur du moment : " + num(h[0].v / 1000, 2) + " m à " + hm(new Date(h[0].t)) +
+          " (" + c.crit + " : " + trancheH(AULNE, AULNE.indexOf(c)) + ")";
+      } else {
+        var p = rangAnnuel(hist, q[0].t, qNow);
+        if (p == null) throw 0;
+        c = classe(AULNE, p);
+        titreSit = "Hauteur indisponible : situation selon le débit moyen des 24 dernières heures, plus fort que " + Math.round(p * 100) + " % des jours depuis 2010";
       }
-      if (p == null) { p = rangAnnuel(hist, q[0].t, qNow); if (p != null) base = "débit moyen des 24 dernières heures"; }
-      if (p == null) throw 0;
-      var c = classe(AULNE, p);
       // Variation du débit du jour (moyenne 24 h) en % : vs J-7 et vs le même jour de l'année N-1
       function pctVs(ref, lbl) {
         if (!ref) return null;
@@ -681,8 +693,7 @@
       var qLast = q[0].v;
       var debit = ["débit " + num(qLast / 1000, 1) + " m³/s"]                 // une seule décimale
         .concat([pctVs(q1, "J-1"), pctVs(q7, "J-7"), pctVs(mN1 && mN1.v, "N-1")].filter(Boolean));
-      $("mwm-aulne").title = "Situation selon la " + base + ", comparée à tous les jours des années précédentes (année entière) : " +
-        Math.round(p * 100) + " % des jours étaient plus bas.";
+      $("mwm-aulne").title = titreSit;
       var bh = h.length ? bandeHauteur(hAulneM) : null;         // couleur selon la hauteur (échelle « Ce que signifie la hauteur »)
       $("mwm-aulne").innerHTML = pill(c.crit, bh ? bh.col : c.col, "aulne") +
         '<small class="mwm-date">mesure du ' + jourCourt(new Date(q[0].t)) + " à " + hm(new Date(q[0].t)) + "</small>";
@@ -778,8 +789,13 @@
         }));
       } },
     aulne: { titre: "Niveau de l'Aulne · Châteaulin",
-      texte: "Hauteur d'eau du moment (dernière mesure, toutes les 5 minutes), comparée aux hauteurs maximales journalières de tous les jours des années 2010 à 2025 (année entière, toutes saisons confondues). Le pourcentage est la part des jours où la hauteur était plus basse. La couleur de la pastille affichée suit la hauteur du moment, selon l'échelle « Ce que signifie la hauteur à Châteaulin » ci-dessous.",
-      lignes: function () { return lignesRang(AULNE); },
+      texte: "Situation selon la hauteur d'eau du moment à l'échelle du pont routier (dernière mesure, toutes les 5 minutes). La couleur de la pastille suit l'échelle « Ce que signifie la hauteur à Châteaulin » ci-dessous.",
+      lignes: function () {                              // tranches de hauteur ; pastille à la couleur de l'échelle des hauteurs
+        return AULNE.map(function (c, i) {
+          var b = bandeHauteur(i ? AULNE[i - 1].hmax + 0.001 : -0.05);
+          return [pill(c.crit, b ? b.col : c.col), trancheH(AULNE, i)];
+        });
+      },
       apres: function () { return blocHauteurs(14); } },
     nappe: { titre: "Nappe · Saint-Ségal",
       texte: "Dernier niveau journalier de la nappe, comparé aux mêmes dates (± 10 jours) des années précédentes (depuis 2004). Le pourcentage est la part des années où le niveau était plus bas.",

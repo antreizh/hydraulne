@@ -397,15 +397,25 @@
         (dernière hauteur mesurée vs hauteurs maximales journalières HIXnJ ;
          repli sur le débit moyen des 24 h vs débits moyens journaliers QmnJ si la hauteur manque)
      ------------------------------------------------------------------ */
+  /* Statuts de l'Aulne : depuis le 01/12/2026, selon la HAUTEUR d'eau du moment (hmax, en m, à l'échelle du pont
+     routier) et non plus selon un pourcentage ; tranches calées sur l'échelle « Ce que signifie la hauteur ».
+     max (pourcentage) ne sert plus qu'en secours, si la hauteur manque (rang du débit parmi tous les jours depuis 2010). */
   var CLASSES_RIV = [
     // Couleurs inversées : basses eaux en violet/bleu, hautes eaux (crue) en orange/rouge
-    { max: 0.10, lbl: "Très basses eaux", crit: "Critique (étiage)", col: "#5b2a86", ico: "🟣", msg: "Rivière à un niveau exceptionnellement bas sur l'année." },
-    { max: 0.25, lbl: "Basses eaux",      crit: "Préoccupant",       col: "#2f80c9", ico: "🔵", msg: "Niveau nettement inférieur à la normale de l'année." },
-    { max: 0.40, lbl: "Plutôt bas",       crit: "Vigilance",         col: "#1aa39a", ico: "🟢", msg: "Niveau un peu en dessous de la normale de l'année." },
-    { max: 0.75, lbl: "Normal",           crit: "Normal",            col: "#2e9e6a", ico: "🟢", msg: "Niveau habituel sur l'année." },   // normal de 40 à 75 % (29/11/2026)
-    { max: 0.90, lbl: "Hautes eaux",      crit: "Vigilance",         col: "#e67e22", ico: "🟠", msg: "Rivière haute : restez attentifs aux bulletins de crue." },
-    { max: 1.01, lbl: "Très hautes eaux", crit: "Critique (crue)",   col: "#c0392b", ico: "🔴", msg: "Niveau exceptionnellement haut : consultez Vigicrues." }
+    { hmax: 0,    max: 0.10, lbl: "Très basses eaux", crit: "Critique (étiage)", col: "#5b2a86", ico: "🟣", msg: "Rivière sous le zéro de l'échelle : étiage sévère." },
+    { hmax: 0.10, max: 0.25, lbl: "Basses eaux",      crit: "Préoccupant",       col: "#2f80c9", ico: "🔵", msg: "Rivière proche du zéro de l'échelle : faible débit d'étiage." },
+    { hmax: 0.20, max: 0.40, lbl: "Plutôt bas",       crit: "Vigilance",         col: "#1aa39a", ico: "🟢", msg: "Niveau plutôt bas." },
+    { hmax: 0.75, max: 0.75, lbl: "Normal",           crit: "Normal",            col: "#2e9e6a", ico: "🟢", msg: "Niveau habituel, rivière dans son lit." },
+    { hmax: 1.50, max: 0.90, lbl: "Hautes eaux",      crit: "Vigilance",         col: "#e67e22", ico: "🟠", msg: "Rivière haute : restez attentifs aux bulletins de crue." },
+    { hmax: 99,   max: 1.01, lbl: "Très hautes eaux", crit: "Critique (crue)",   col: "#c0392b", ico: "🔴", msg: "Au-delà du seuil d'alerte communal (1,50 m) : consultez Vigicrues." }
   ];
+  // Tranche de hauteur d'un statut de l'Aulne (hmax en m) : « sous 0,00 m », « 0,10 à 0,20 m », « 1,50 m et plus »
+  function trancheH(list, i) {
+    var c = list[i], lo = i ? list[i - 1].hmax : null, f = function (x) { return num(x, 2); };
+    return lo == null ? "sous " + f(c.hmax) + " m" : c.hmax > 50 ? f(lo) + " m et plus" : f(lo) + " à " + f(c.hmax) + " m";
+  }
+  function statutH(list, h) { return list.filter(function (c) { return h < c.hmax; })[0] || list[list.length - 1]; }
+
 
   // Valeurs journalières Hub'Eau (obs_elab) -> [{t, y, v}]
   function elab(r) {
@@ -462,23 +472,23 @@
       var qDay = q.length ? q.filter(function (r) { return r.t > q[0].t - 864e5; }) : [];
       var qNow = qDay.length ? qDay.reduce(function (s, r) { return s + r.v; }, 0) / qDay.length : null;
 
-      // Situation : selon la hauteur, sinon selon le débit
-      // situation calculée sur la hauteur du moment (dernière mesure, toutes les 5 min)
+      // Situation selon la HAUTEUR du moment, en m (dernière mesure, toutes les 5 min ; depuis le 01/12/2026) ;
+      // en secours, si la hauteur manque : rang du débit des 24 dernières heures parmi tous les jours depuis 2010.
       var MINJ = 3 * 365;                                   // au moins 3 années de valeurs journalières
-      var refs = h.length ? refsAnnee(elab(res[2]), h[0].t) : [], vNow = h.length ? h[0].v : null, surH = true;
-      if (refs.length < MINJ) { refs = q.length ? refsAnnee(elab(res[3]), q[0].t) : []; vNow = qNow; surH = false; }
-      if (refs.length < MINJ || vNow == null) throw new Error("historique insuffisant");
-      var periode = "de " + refs.debut + " à " + refs.fin + " (année entière)";
-      var below = 0, eq = 0;
-      refs.forEach(function (x) { if (x < vNow) below++; else if (x === vNow) eq++; });
-      var p = (below + eq / 2) / refs.length;
-      var cls = CLASSES_RIV.filter(function (c) { return p < c.max; })[0] || CLASSES_RIV[CLASSES_RIV.length - 1];
-      var med = refs.slice().sort(function (a, b) { return a - b; })[Math.floor(refs.length / 2)];
+      var surH = h.length > 0, hNow = surH ? h[0].v / 1000 : null, cls, p = null, below = 0;
+      var refs = surH ? refsAnnee(elab(res[2]), h[0].t) : (q.length ? refsAnnee(elab(res[3]), q[0].t) : []);
+      if (surH) cls = statutH(CLASSES_RIV, hNow);
+      else {
+        if (refs.length < MINJ || qNow == null) throw new Error("historique insuffisant");
+        var eq = 0;
+        refs.forEach(function (x) { if (x < qNow) below++; else if (x === qNow) eq++; });
+        p = (below + eq / 2) / refs.length;
+        cls = CLASSES_RIV.filter(function (c) { return p < c.max; })[0] || CLASSES_RIV[CLASSES_RIV.length - 1];
+      }
+      var med = refs.length >= MINJ ? refs.slice().sort(function (a, b) { return a - b; })[Math.floor(refs.length / 2)] : null;
 
       var m = function (mm) { return num(mm / 1000, 2) + " m"; };
       var m3 = function (ls) { return (ls >= 10000 ? num(ls / 1000, 0) : num(ls / 1000, 2)) + " m³/s"; };
-      var quoi = surH ? "Hauteur actuelle" : "Débit des 24 dernières heures";
-      var plus = surH ? "plus haute" : "plus fort", moins = surH ? "plus basse" : "plus faible";
 
       // Tendance de la hauteur : dernière mesure vs la plus proche de 24 h plus tôt (± 1 h)
       var trend = "";
@@ -492,7 +502,12 @@
       }
       var lastT = new Date(h.length ? h[0].t : q[0].t);
 
-      var bar = barre(CLASSES_RIV);
+      // jauge en hauteur (de −0,20 à 2,40 m), aux couleurs de l'échelle « Ce que signifie la hauteur »
+      var gLo = -0.2, gHi = 2.4, bar = IMPACTS_AULNE.map(function (c, i) {
+        var a = Math.max(gLo, c.h), b = Math.min(gHi, i + 1 < IMPACTS_AULNE.length ? IMPACTS_AULNE[i + 1].h : gHi);
+        return b > a ? '<span style="background:' + c.col + ';flex:' + ((b - a) / (gHi - gLo)).toFixed(3) + ' 1 0"></span>' : "";
+      }).join("");
+      var pin = surH ? (hNow - gLo) / (gHi - gLo) : p;
       // couleur du bandeau : celle de la hauteur du moment dans l'échelle « Ce que signifie la hauteur » (01/12/2026)
       var bh = h.length ? bandeHauteur(h[0].v / 1000) : null, colH = bh ? bh.col : cls.col;
       var icoH = bh ? ({ "#5b2a86": "🟣", "#2f80c9": "🔵", "#2e9e6a": "🟢", "#e0b100": "🟡", "#f0a04b": "🟠", "#e67e22": "🟠" }[colH] || "🔴") : cls.ico;
@@ -500,16 +515,15 @@
         '<div class="mwh-badge" style="background:' + colH + '"><div class="mwh-badge-ico">' + icoH + "</div><div>" +
         '<div class="mwh-badge-lbl">Criticité · ' + esc(cls.lbl) + '</div><div class="mwh-badge-val">' + info("aulne") + cls.crit + "</div></div></div>" +
         '<p class="mwh-msg">' + cls.msg + " " +
-        (below === 0 ? quoi + " " + moins + " que tous les jours mesurés " + periode + "."
-          : below === refs.length ? quoi + " " + plus + " que tous les jours mesurés " + periode + "."
-          : quoi + " " + plus + " que " + Math.round(p * 100) + " % des jours mesurés " + periode + ".") + "</p>" +
+        (surH ? "Hauteur actuelle : <b>" + num(hNow, 2) + " m</b> à l'échelle du pont routier (" + cls.crit.toLowerCase() + " : " + trancheH(CLASSES_RIV, CLASSES_RIV.indexOf(cls)) + ")."
+          : "Hauteur indisponible : débit des 24 dernières heures plus fort que " + Math.round(p * 100) + " % des jours depuis " + refs.debut + ".") + "</p>" +
         '<div class="mwh-gauge" role="img" aria-label="Position ' + (surH ? "de la hauteur" : "du débit") + " : " + esc(cls.lbl) + '">' +
-          '<div class="mwh-gauge-bar">' + bar + '</div><div class="mwh-gauge-pin" style="left:' + Math.max(2, Math.min(98, p * 100)) + '%"></div>' +
-          '<div class="mwh-gauge-legend"><span>Étiage</span><span>Normal</span><span>Crue</span></div></div>' +
+          '<div class="mwh-gauge-bar">' + (surH ? bar : barre(CLASSES_RIV)) + '</div><div class="mwh-gauge-pin" style="left:' + Math.max(2, Math.min(98, pin * 100)) + '%"></div>' +
+          '<div class="mwh-gauge-legend">' + (surH ? "<span>−0,2 m</span><span>1,0 m</span><span>2,4 m</span>" : "<span>Étiage</span><span>Normal</span><span>Crue</span>") + "</div></div>" +
         '<dl class="mwh-kv">' +
           (h.length ? "<dt>Hauteur à l'échelle</dt><dd>" + m(h[0].v) + "</dd>" : "") +
-          (surH ? "<dt>Médiane annuelle</dt><dd>≈ " + m(med) + "</dd><dt>Hauteur max. 24 h</dt><dd>" + m(hMax) + "</dd>"
-                : "<dt>Débit (moy. 24 h)</dt><dd>" + m3(qNow) + "</dd><dt>Médiane annuelle</dt><dd>≈ " + m3(med) + "</dd>") +
+          (surH ? (med != null ? "<dt>Médiane annuelle</dt><dd>≈ " + m(med) + "</dd>" : "") + "<dt>Hauteur max. 24 h</dt><dd>" + m(hMax) + "</dd>"
+                : "<dt>Débit (moy. 24 h)</dt><dd>" + m3(qNow) + "</dd>" + (med != null ? "<dt>Médiane annuelle</dt><dd>≈ " + m3(med) + "</dd>" : "")) +
           (trend ? "<dt>Hauteur sur 24 h</dt><dd>" + trend + "</dd>" : "") +
           (surH && q.length ? "<dt>Débit</dt><dd>" + m3(q[0].v) + "</dd>" : "") +
           "<dt>Dernière mesure</dt><dd>" + dmy(lastT) + " " + hm(lastT) + "</dd>" +
@@ -590,8 +604,13 @@
         }));
       } },
     aulne: { titre: "Niveau de l'Aulne · Châteaulin",
-      texte: "Hauteur d'eau du moment (dernière mesure, toutes les 5 minutes), comparée aux hauteurs maximales journalières de tous les jours des années 2010 à 2025 (année entière, toutes saisons confondues). Le pourcentage est la part des jours où la hauteur était plus basse. La couleur de la pastille affichée suit la hauteur du moment, selon l'échelle « Ce que signifie la hauteur à Châteaulin » ci-dessous.",
-      lignes: function () { return lignesRang(CLASSES_RIV); },
+      texte: "Situation selon la hauteur d'eau du moment à l'échelle du pont routier (dernière mesure, toutes les 5 minutes). La couleur de la pastille suit l'échelle « Ce que signifie la hauteur à Châteaulin » ci-dessous.",
+      lignes: function () {                              // tranches de hauteur ; pastille à la couleur de l'échelle des hauteurs
+        return CLASSES_RIV.map(function (c, i) {
+          var b = bandeHauteur(i ? CLASSES_RIV[i - 1].hmax + 0.001 : -0.05);
+          return [puce(c.crit, b ? b.col : c.col), trancheH(CLASSES_RIV, i), c.lbl];
+        });
+      },
       apres: function () { return blocHauteurs(12.5); } },
     nappe: { titre: "Nappe · Saint-Ségal",
       texte: "Dernier niveau journalier de la nappe, comparé aux mêmes dates (± 10 jours) des années précédentes (depuis 2004). Le pourcentage est la part des années où le niveau était plus bas.",
