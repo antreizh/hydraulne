@@ -114,6 +114,8 @@
 #mwh-widget .mwh-imp li b{color:#0b3c5d}
 #mwh-widget .mwh-imp li.mwh-ici{background:#e8f4fb;border-radius:0 calc(8px*var(--k)) calc(8px*var(--k)) 0}
 #mwh-widget .mwh-imp li small{display:block;color:#5f7180;font-size:calc(11.5px*var(--k));margin-top:1px}
+#mwh-widget .mwh-ov-t,#mwh-widget .mwh-ov-suite{white-space:nowrap}
+#mwh-widget .mwh-ov-suite{font-weight:400;font-size:.82em;color:#5f7180}
 #mwh-widget .mwh-ov-x{all:unset;cursor:pointer;position:absolute;top:calc(10px*var(--k));right:calc(12px*var(--k));font-size:calc(22px*var(--k));line-height:1;color:var(--mwh-muted)}
 #mwh-widget .mwh-ov-x:hover,#mwh-widget .mwh-ov-x:focus-visible{color:var(--mwh-ink)}
 #mwh-widget .mwh-badge{display:flex;align-items:center;gap:calc(12px*var(--k));border-radius:calc(14px*var(--k));padding:calc(12px*var(--k)) calc(14px*var(--k));color:#fff}
@@ -464,7 +466,7 @@
       getJSON(base + "obs_elab?code_entite=" + st + "&grandeur_hydro_elab=QmnJ&fields=date_obs_elab,resultat_obs_elab&size=20000&format=json").catch(vide)
     ]).then(function (res) {
       var q = obs(res[0]), h = obs(res[1]);
-      if (h.length) hAulneM = h[0].v / 1000;               // pour l'échelle « Ce que signifie la hauteur »
+      if (h.length) { hAulneM = h[0].v / 1000; hAulneT = h[0].t; }   // pour l'échelle « Ce que signifie la hauteur » et le titre ⓘ
       if (!q.length && !h.length) throw new Error("pas de mesure récente");
 
       // Hauteur maximale des 24 dernières heures (mm) et débit moyen des 24 dernières heures (l/s)
@@ -549,7 +551,13 @@
     { h: 2.40, col: "#962d22", lbl: "Centre-ville touché", txt: "2,39 m le 24/12/2013 (plus haut depuis 2010) ; place de la Résistance vers 2,42 m." },
     { h: 2.90, col: "#6b1d16", lbl: "Crue majeure", txt: "2,91 m en janvier 1995 ; 3,17 m le 13/12/2000 : environ 400 habitations et des équipements publics touchés en 2000-2001." }
   ];
-  var hAulneM = null;                                    // dernière hauteur mesurée à Châteaulin (m)
+  var hAulneM = null, hAulneT = null;                    // dernière hauteur mesurée à Châteaulin (m) et son heure
+  // Après le titre de l'info ⓘ : « (0,26 m · 1 déc. à 10:15) » (01/12/2026)
+  function suiteTitreAulne() {
+    if (hAulneM == null || !hAulneT) return "";
+    var d = new Date(hAulneT);
+    return " (" + num(hAulneM, 2) + " m · " + d.toLocaleDateString("fr-FR", { day: "numeric", month: "short" }) + " à " + hm(d) + ")";
+  }
   // Couleur de la situation de l'Aulne (pastille) : celle de la hauteur du moment dans l'échelle ci-dessus (01/12/2026)
   function bandeHauteur(h) { var r = null; if (h != null) IMPACTS_AULNE.forEach(function (c) { if (h >= c.h) r = c; }); return r; }
   function blocHauteurs(fs) {
@@ -603,7 +611,7 @@
           return [puce(GRAV[k].lbl, GRAV[k].col), m[k]];
         }));
       } },
-    aulne: { titre: "Niveau de l'Aulne · Châteaulin",
+    aulne: { titre: "Niveau de l'Aulne · Châteaulin", suite: function () { return suiteTitreAulne(); },
       texte: "Situation selon la hauteur d'eau du moment à l'échelle du pont routier (dernière mesure, toutes les 5 minutes). La couleur de la pastille suit l'échelle « Ce que signifie la hauteur à Châteaulin » ci-dessous.",
       lignes: function () {                              // tranches de hauteur ; pastille à la couleur de l'échelle des hauteurs
         return CLASSES_RIV.map(function (c, i) {
@@ -626,8 +634,10 @@
     fermer();
     var ov = carte.querySelector(".mwh-ov");
     if (!ov) { ov = document.createElement("div"); ov.className = "mwh-ov"; ov.setAttribute("role", "dialog"); carte.appendChild(ov); }
-    ov.setAttribute("aria-label", "Échelle de situation : " + e.titre);
-    ov.innerHTML = '<button type="button" class="mwh-ov-x" aria-label="Fermer">×</button><h4>' + e.titre + "</h4><p>" + e.texte + "</p><table>" +
+    var suite = e.suite ? e.suite() : "";
+    ov.setAttribute("aria-label", "Échelle de situation : " + e.titre + suite);
+    ov.innerHTML = '<button type="button" class="mwh-ov-x" aria-label="Fermer">×</button><h4><span class="mwh-ov-t">' + e.titre + "</span>" +
+      (suite ? ' <span class="mwh-ov-suite">' + suite.trim() + "</span>" : "") + "</h4><p>" + e.texte + "</p><table>" +
       e.lignes().map(function (l) {
         return "<tr><td>" + l[0] + "</td><td>" + l[1] + "</td>" + (l[2] ? '<td class="mwh-ov-l">' + l[2] + "</td>" : "") + "</tr>";
       }).join("") + "</table>" + (e.apres ? e.apres() : "");

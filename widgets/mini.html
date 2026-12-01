@@ -121,6 +121,8 @@
 #mwm-widget .mwm-imp li b{color:#0b3c5d}
 #mwm-widget .mwm-imp li.mwm-ici{background:#e8f4fb;border-radius:0 calc(8px*var(--k)) calc(8px*var(--k)) 0}
 #mwm-widget .mwm-imp li small{display:block;color:#5f7180;font-size:calc(9.5px*var(--k));margin-top:1px}
+#mwm-widget .mwm-ov-t,#mwm-widget .mwm-ov-suite{white-space:nowrap}
+#mwm-widget .mwm-ov-suite{font-weight:400;font-size:.82em;color:#5f7180}
 #mwm-widget .mwm-ov-x{all:unset;cursor:pointer;position:absolute;top:calc(8px*var(--k));right:calc(10px*var(--k));font-size:calc(18px*var(--k));line-height:1;color:var(--mwm-muted)}
 #mwm-widget .mwm-ov-x:hover,#mwm-widget .mwm-ov-x:focus-visible{color:#1d2b36}
 #mwm-widget .mwm-ancien{opacity:.55;transition:opacity .3s}
@@ -647,7 +649,7 @@
         .sort(function (a, b) { return b.t - a.t; });
       var tMes = Math.max(q[0].t, h.length ? h[0].t : 0);
       if (tMes < tAulne) return;                          // une mesure plus récente est déjà affichée
-      if (h.length) hAulneM = h[0].v / 1000;               // pour l'échelle « Ce que signifie la hauteur »
+      if (h.length) { hAulneM = h[0].v / 1000; hAulneT = h[0].t; }   // pour l'échelle « Ce que signifie la hauteur » et le titre ⓘ
       function procheDe(t, tol) {
         var best = null;
         h.forEach(function (r) { var d = Math.abs(r.t - t); if (d <= tol && (!best || d < best.d)) best = { r: r, d: d }; });
@@ -739,7 +741,13 @@
     { h: 2.40, col: "#962d22", lbl: "Centre-ville touché", txt: "2,39 m le 24/12/2013 (plus haut depuis 2010) ; place de la Résistance vers 2,42 m." },
     { h: 2.90, col: "#6b1d16", lbl: "Crue majeure", txt: "2,91 m en janvier 1995 ; 3,17 m le 13/12/2000 : environ 400 habitations et des équipements publics touchés en 2000-2001." }
   ];
-  var hAulneM = null;                                    // dernière hauteur mesurée à Châteaulin (m)
+  var hAulneM = null, hAulneT = null;                    // dernière hauteur mesurée à Châteaulin (m) et son heure
+  // Après le titre de l'info ⓘ : « (0,26 m · 1 déc. à 10:15) » (01/12/2026)
+  function suiteTitreAulne() {
+    if (hAulneM == null || !hAulneT) return "";
+    var d = new Date(hAulneT);
+    return " (" + num(hAulneM, 2) + " m · " + d.toLocaleDateString("fr-FR", { day: "numeric", month: "short" }) + " à " + hm(d) + ")";
+  }
   // Couleur de la situation de l'Aulne (pastille) : celle de la hauteur du moment dans l'échelle ci-dessus (01/12/2026)
   function bandeHauteur(h) { var r = null; if (h != null) IMPACTS_AULNE.forEach(function (c) { if (h >= c.h) r = c; }); return r; }
   function blocHauteurs(fs) {
@@ -788,7 +796,7 @@
           return [pill(GRAV[k].lbl, GRAV[k].col), m];
         }));
       } },
-    aulne: { titre: "Niveau de l'Aulne · Châteaulin",
+    aulne: { titre: "Niveau de l'Aulne · Châteaulin", suite: function () { return suiteTitreAulne(); },
       texte: "Situation selon la hauteur d'eau du moment à l'échelle du pont routier (dernière mesure, toutes les 5 minutes). La couleur de la pastille suit l'échelle « Ce que signifie la hauteur à Châteaulin » ci-dessous.",
       lignes: function () {                              // tranches de hauteur ; pastille à la couleur de l'échelle des hauteurs
         return AULNE.map(function (c, i) {
@@ -808,8 +816,10 @@
   function fermer() { ov.hidden = true; if (ouvertePar) { try { ouvertePar.focus(); } catch (e) {} } ouvertePar = null; }
   function ouvrir(cle, btn) {
     var e = ECHELLES[cle]; if (!e) return;
-    ov.setAttribute("aria-label", "Échelle de situation : " + e.titre);
-    ov.innerHTML = '<button type="button" class="mwm-ov-x" aria-label="Fermer">×</button><h4>' + e.titre + "</h4><p>" + e.texte + "</p><table>" +
+    var suite = e.suite ? e.suite() : "";
+    ov.setAttribute("aria-label", "Échelle de situation : " + e.titre + suite);
+    ov.innerHTML = '<button type="button" class="mwm-ov-x" aria-label="Fermer">×</button><h4><span class="mwm-ov-t">' + e.titre + "</span>" +
+      (suite ? ' <span class="mwm-ov-suite">' + suite.trim() + "</span>" : "") + "</h4><p>" + e.texte + "</p><table>" +
       e.lignes().map(function (l) { return "<tr><td>" + l[0] + "</td><td>" + l[1] + "</td></tr>"; }).join("") + "</table>" + (e.apres ? e.apres() : "");
     ov.hidden = false; ov.scrollTop = 0; ouvertePar = btn;
     ov.querySelector(".mwm-ov-x").focus();
