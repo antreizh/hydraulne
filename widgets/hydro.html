@@ -116,6 +116,7 @@
 #mwh-widget .mwh-imp li small{display:block;color:#5f7180;font-size:calc(11.5px*var(--k));margin-top:1px}
 #mwh-widget .mwh-ov-t,#mwh-widget .mwh-ov-suite{white-space:nowrap}
 #mwh-widget .mwh-ov-suite{font-weight:400;font-size:.82em;color:#5f7180}
+#mwh-widget .mwh-ov p.mwh-ov-mention{margin:calc(10px*var(--k)) 0 0;font-size:calc(9.5px*var(--k));font-style:italic;color:#5f7180;text-align:center}
 #mwh-widget .mwh-ov-x{all:unset;cursor:pointer;position:absolute;top:calc(10px*var(--k));right:calc(12px*var(--k));font-size:calc(22px*var(--k));line-height:1;color:var(--mwh-muted)}
 #mwh-widget .mwh-ov-x:hover,#mwh-widget .mwh-ov-x:focus-visible{color:var(--mwh-ink)}
 #mwh-widget .mwh-badge{display:flex;align-items:center;gap:calc(12px*var(--k));border-radius:calc(14px*var(--k));padding:calc(12px*var(--k)) calc(14px*var(--k));color:#fff}
@@ -586,7 +587,8 @@
     }).join("");
     return '<h4 class="mwh-ov-h2">Ce que signifie la hauteur à Châteaulin</h4><p>Hauteur à l\'échelle du pont routier et conséquences observées en ville.</p>' +
       '<div class="mwh-ech"><svg viewBox="0 0 165 360" role="img" aria-label="Échelle des hauteurs et de leurs conséquences">' + svg + "</svg>" +
-      '<ol class="mwh-imp">' + li + "</ol></div>";
+      '<ol class="mwh-imp">' + li + "</ol></div>" +
+      '<p class="mwh-ov-mention">Échelle indicative et non officielle de situation et criticité du niveau de l\'Aulne</p>';
   }
   /* ------------------------------------------------------------------
      Échelles de situation : icône ⓘ devant chaque situation, cadre par rubrique
