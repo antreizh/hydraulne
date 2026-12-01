@@ -631,7 +631,7 @@
   }
   function finPrechargement() { IDS_AULNE.forEach(function (id) { $(id).classList.remove("mwm-ancien"); }); }
 
-  /* Instantané publié par l'appli toutes les 3 heures (workflow « Instantané Aulne », data/aulne/chateaulin.json,
+  /* Instantané publié par l'appli toutes les 3 heures (workflow « Instantané Aulne », data/aulne/chateaulin.json, toutes les heures depuis le 01/12/2026,
      depuis le 27/11/2026) : affiché aussitôt, car Hub'Eau peut mettre plus de 20 s à répondre, surtout le matin.
      Les dernières mesures lues en direct le remplacent dès qu'elles arrivent. Les valeurs journalières depuis 2010
      (les requêtes les plus lourdes) sont reprises de l'instantané ; Hub'Eau n'est interrogé pour elles qu'en son absence. */
@@ -780,6 +780,7 @@
       $("mwm-aulne-var").innerHTML = parts.length ? "hauteur " + parts.map(function (s) { return '<span class="mwm-nw">' + s + "</span>"; }).join(" · ") : "";
       $("mwm-aulne-var").title = h.length ? "Hauteur d'eau à l'échelle de la station, mesure de " + hm(new Date(h[0].t)) + infoN1 : "";
       tAulne = tMes; finPrechargement(); memoriserAulne();
+      rafraichirOv("aulne");                              // cadre ⓘ ouvert : dernière hauteur mesurée
   }
 
   /* « Ce que signifie la hauteur à Châteaulin » (repris du widget Propagation hauteur d'eau de l'Aulne, 30/11/2026) :
@@ -870,13 +871,23 @@
   root.appendChild(ov);
   var ouvertePar = null;
   function fermer() { ov.hidden = true; if (ouvertePar) { try { ouvertePar.focus(); } catch (e) {} } ouvertePar = null; }
-  function ouvrir(cle, btn) {
-    var e = ECHELLES[cle]; if (!e) return;
+  // Contenu du cadre ⓘ ; refait aussi quand une mesure plus récente arrive pendant qu'il est ouvert (01/12/2026)
+  function remplirOv(cle) {
+    var e = ECHELLES[cle]; if (!e) return false;
+    ov.setAttribute("data-cle", cle);
     var suite = e.suite ? e.suite() : "";
     ov.setAttribute("aria-label", "Échelle de situation : " + e.titre + suite);
     ov.innerHTML = '<button type="button" class="mwm-ov-x" aria-label="Fermer">×</button><h4><span class="mwm-ov-t">' + e.titre + "</span>" +
       (suite ? ' <span class="mwm-ov-suite">' + suite.trim() + "</span>" : "") + "</h4><p>" + e.texte + "</p><table>" +
       e.lignes().map(function (l) { return "<tr><td>" + l[0] + "</td><td>" + l[1] + "</td></tr>"; }).join("") + "</table>" + (e.apres ? e.apres() : "");
+    return true;
+  }
+  function rafraichirOv(cle) {
+    if (ov.hidden || ov.getAttribute("data-cle") !== cle) return;
+    var st = ov.scrollTop; remplirOv(cle); ov.scrollTop = st;
+  }
+  function ouvrir(cle, btn) {
+    if (!remplirOv(cle)) return;
     ov.hidden = false; ov.scrollTop = 0; ouvertePar = btn;
     ov.querySelector(".mwm-ov-x").focus();
   }
@@ -1756,15 +1767,15 @@
 
 <section class="appli-onglet" id="o-cadran" role="tabpanel" aria-labelledby="b-cadran" hidden>
 <!-- Cadran de marée : page widgets/cadran-maree.html (même widget que sur le site antreizh.fr) -->
-<iframe class="appli-meteo" src="widgets/cadran-maree.html?v=167" title="Cadran de marée et de vent à Guily Glaz" loading="lazy" scrolling="no"></iframe>
+<iframe class="appli-meteo" src="widgets/cadran-maree.html?v=168" title="Cadran de marée et de vent à Guily Glaz" loading="lazy" scrolling="no"></iframe>
 </section>
 <section class="appli-onglet" id="o-histo" role="tabpanel" aria-labelledby="b-histo" hidden>
 <!-- Histo cadran : page widgets/histo-cadran.html (rejeu de l'historique, même widget que sur le site antreizh.fr) -->
-<iframe class="appli-meteo" src="widgets/histo-cadran.html?v=167" title="Histo cadran : rejeu des marées et vents à Guily Glaz" loading="lazy" scrolling="no"></iframe>
+<iframe class="appli-meteo" src="widgets/histo-cadran.html?v=168" title="Histo cadran : rejeu des marées et vents à Guily Glaz" loading="lazy" scrolling="no"></iframe>
 </section>
 <section class="appli-onglet" id="o-vent" role="tabpanel" aria-labelledby="b-vent" hidden>
 <!-- page externe (site antreizh.fr) : hauteur fixée à l'écran, défilement dans le cadre ; ?v= augmenté avec la version pour que les téléphones rechargent la page -->
-<iframe class="appli-meteo appli-externe" src="https://www.antreizh.fr/widgets/vent/widget-vent.html?v=167" title="Vent et pression à Lanvéoc-Poulmic" loading="lazy"></iframe>
+<iframe class="appli-meteo appli-externe" src="https://www.antreizh.fr/widgets/vent/widget-vent.html?v=168" title="Vent et pression à Lanvéoc-Poulmic" loading="lazy"></iframe>
 </section>
 <section class="appli-onglet" id="o-hydro" role="tabpanel" aria-labelledby="b-hydro" hidden>
 <!-- ===== Widget Hydro (identique à widget-hydro.html) ===== -->
@@ -2290,6 +2301,7 @@
           (surH && q.length ? "<dt>Débit</dt><dd>" + m3(q[0].v) + "</dd>" : "") +
           "<dt>Dernière mesure</dt><dd>" + dmy(lastT) + " " + hm(lastT) + "</dd>" +
         "</dl>";
+      rafraichirOv("aulne");                              // cadre ⓘ ouvert : dernière hauteur mesurée
     }).catch(function () {
       fail("mwh-aulne", "Impossible de récupérer le niveau de l'Aulne pour le moment.",
         "https://www.hydro.eaufrance.fr/stationhydro/J382182001/fiche");
@@ -2389,11 +2401,10 @@
     if (!ouvert) return;
     ouvert.ov.hidden = true; try { ouvert.btn.focus(); } catch (e) {} ouvert = null;
   }
-  function ouvrir(btn) {
-    var e = ECHELLES[btn.getAttribute("data-echelle")], carte = btn.closest(".mwh-card"); if (!e || !carte) return;
-    fermer();
-    var ov = carte.querySelector(".mwh-ov");
-    if (!ov) { ov = document.createElement("div"); ov.className = "mwh-ov"; ov.setAttribute("role", "dialog"); carte.appendChild(ov); }
+  // Contenu du cadre ⓘ ; refait aussi quand une mesure plus récente arrive pendant qu'il est ouvert (01/12/2026)
+  function remplirOv(ov, cle) {
+    var e = ECHELLES[cle];
+    ov.setAttribute("data-cle", cle);
     var suite = e.suite ? e.suite() : "";
     ov.setAttribute("aria-label", "Échelle de situation : " + e.titre + suite);
     ov.innerHTML = '<button type="button" class="mwh-ov-x" aria-label="Fermer">×</button><h4><span class="mwh-ov-t">' + e.titre + "</span>" +
@@ -2401,6 +2412,17 @@
       e.lignes().map(function (l) {
         return "<tr><td>" + l[0] + "</td><td>" + l[1] + "</td>" + (l[2] ? '<td class="mwh-ov-l">' + l[2] + "</td>" : "") + "</tr>";
       }).join("") + "</table>" + (e.apres ? e.apres() : "");
+  }
+  function rafraichirOv(cle) {
+    if (!ouvert || ouvert.ov.hidden || ouvert.ov.getAttribute("data-cle") !== cle) return;
+    var st = ouvert.ov.scrollTop; remplirOv(ouvert.ov, cle); ouvert.ov.scrollTop = st;
+  }
+  function ouvrir(btn) {
+    var cle = btn.getAttribute("data-echelle"), carte = btn.closest(".mwh-card"); if (!ECHELLES[cle] || !carte) return;
+    fermer();
+    var ov = carte.querySelector(".mwh-ov");
+    if (!ov) { ov = document.createElement("div"); ov.className = "mwh-ov"; ov.setAttribute("role", "dialog"); carte.appendChild(ov); }
+    remplirOv(ov, cle);
     ov.hidden = false; ov.scrollTop = 0; ouvert = { ov: ov, btn: btn };
     ov.querySelector(".mwh-ov-x").focus();
   }
@@ -2427,40 +2449,40 @@
 
 <!-- ===== Tableaux météo et nappe : pages séparées (meteo-*.html), affichées dans des cadres, un onglet chacun ===== -->
 <section class="appli-onglet" id="o-pluie-temperature" role="tabpanel" aria-labelledby="b-pluie-temperature" hidden>
-<iframe class="appli-meteo" src="meteo-pluie-temperature.html?v=167" title="Pluie et température du secteur de Châteaulin" loading="lazy" scrolling="no"></iframe>
+<iframe class="appli-meteo" src="meteo-pluie-temperature.html?v=168" title="Pluie et température du secteur de Châteaulin" loading="lazy" scrolling="no"></iframe>
 </section>
 <section class="appli-onglet" id="o-pluviometrie" role="tabpanel" aria-labelledby="b-pluviometrie" hidden>
-<iframe class="appli-meteo" src="meteo-pluviometrie.html?v=167" title="Pluviométrie du secteur de Châteaulin" loading="lazy" scrolling="no"></iframe>
+<iframe class="appli-meteo" src="meteo-pluviometrie.html?v=168" title="Pluviométrie du secteur de Châteaulin" loading="lazy" scrolling="no"></iframe>
 </section>
 <section class="appli-onglet" id="o-temperature" role="tabpanel" aria-labelledby="b-temperature" hidden>
-<iframe class="appli-meteo" src="meteo-temperature.html?v=167" title="Température moyenne du secteur de Châteaulin" loading="lazy" scrolling="no"></iframe>
+<iframe class="appli-meteo" src="meteo-temperature.html?v=168" title="Température moyenne du secteur de Châteaulin" loading="lazy" scrolling="no"></iframe>
 </section>
 <section class="appli-onglet" id="o-nappe-pluie" role="tabpanel" aria-labelledby="b-nappe-pluie" hidden>
-<iframe class="appli-meteo" src="meteo-nappe-30-jours.html?v=167" title="Nappe de Saint-Ségal sur les 30 derniers jours" loading="lazy" scrolling="no"></iframe>
-<iframe class="appli-meteo" src="meteo-correlation-nappe-pluie.html?v=167" title="Réponse de la nappe de Saint-Ségal à la pluie, par mois" loading="lazy" scrolling="no"></iframe>
+<iframe class="appli-meteo" src="meteo-nappe-30-jours.html?v=168" title="Nappe de Saint-Ségal sur les 30 derniers jours" loading="lazy" scrolling="no"></iframe>
+<iframe class="appli-meteo" src="meteo-correlation-nappe-pluie.html?v=168" title="Réponse de la nappe de Saint-Ségal à la pluie, par mois" loading="lazy" scrolling="no"></iframe>
 </section>
 <section class="appli-onglet" id="o-correlation" role="tabpanel" aria-labelledby="b-correlation" hidden>
-<iframe class="appli-meteo" src="meteo-graphique-nappe-pluie.html?v=167" title="Graphique nappe et pluie à Saint-Ségal" loading="lazy" scrolling="no"></iframe>
-<iframe class="appli-meteo" src="meteo-reponse-nappe-10mm.html?v=167" title="Réponse de la nappe à 10 mm de pluie tombés le jour J (2015-2025)" loading="lazy" scrolling="no"></iframe>
+<iframe class="appli-meteo" src="meteo-graphique-nappe-pluie.html?v=168" title="Graphique nappe et pluie à Saint-Ségal" loading="lazy" scrolling="no"></iframe>
+<iframe class="appli-meteo" src="meteo-reponse-nappe-10mm.html?v=168" title="Réponse de la nappe à 10 mm de pluie tombés le jour J (2015-2025)" loading="lazy" scrolling="no"></iframe>
 </section>
 <section class="appli-onglet" id="o-spezet" role="tabpanel" aria-labelledby="b-spezet" hidden>
-<iframe class="appli-meteo" src="meteo-spezet-nappe-pluie.html?v=167" title="Pluviométrie et nappe à Spézet" loading="lazy" scrolling="no"></iframe>
+<iframe class="appli-meteo" src="meteo-spezet-nappe-pluie.html?v=168" title="Pluviométrie et nappe à Spézet" loading="lazy" scrolling="no"></iframe>
 </section>
 <section class="appli-onglet" id="o-ss-sp" role="tabpanel" aria-labelledby="b-ss-sp" hidden>
-<iframe class="appli-meteo" src="meteo-nappes-ss-sp.html?v=167" title="Nappes de Saint-Ségal et de Spézet : écart à la moyenne" loading="lazy" scrolling="no"></iframe>
+<iframe class="appli-meteo" src="meteo-nappes-ss-sp.html?v=168" title="Nappes de Saint-Ségal et de Spézet : écart à la moyenne" loading="lazy" scrolling="no"></iframe>
 </section>
 <!-- ===== fin des tableaux météo ===== -->
 <section class="appli-onglet" id="o-onde-maree" role="tabpanel" aria-labelledby="b-onde-maree" hidden>
 <!-- Onde marée : page widgets/onde-maree.html (carte animée de la marée dans l'Aulne maritime, de Landévennec à Guily Glaz) -->
-<iframe class="appli-meteo" src="widgets/onde-maree.html?v=167" title="Onde marée : carte animée de la marée dans l'Aulne maritime" loading="lazy" scrolling="no"></iframe>
+<iframe class="appli-meteo" src="widgets/onde-maree.html?v=168" title="Onde marée : carte animée de la marée dans l'Aulne maritime" loading="lazy" scrolling="no"></iframe>
 </section>
 <section class="appli-onglet" id="o-bulle" role="tabpanel" aria-labelledby="b-bulle" hidden>
 <!-- Bulle marée-vent : page widgets/bulle-maree-vent.html (bulle 3D des 24 dernières heures, mêmes mesures que le Cadran) -->
-<iframe class="appli-meteo" src="widgets/bulle-maree-vent.html?v=167" title="Bulle marée-vent : marée à Guily Glaz et vent des dernières 24 heures en 3D" loading="lazy" scrolling="no"></iframe>
+<iframe class="appli-meteo" src="widgets/bulle-maree-vent.html?v=168" title="Bulle marée-vent : marée à Guily Glaz et vent des dernières 24 heures en 3D" loading="lazy" scrolling="no"></iframe>
 </section>
 <section class="appli-onglet" id="o-propagation" role="tabpanel" aria-labelledby="b-propagation" hidden>
 <!-- Propagation hauteur d'eau de l'Aulne : page widgets/propagation-crue.html (prévision 16 h de la hauteur de l'Aulne à Châteaulin, modèle aulne_prevision v2) -->
-<iframe class="appli-meteo" src="widgets/propagation-crue.html?v=167" title="Propagation hauteur d'eau de l'Aulne : prévision de la hauteur de l'Aulne à Châteaulin" loading="lazy" scrolling="no"></iframe>
+<iframe class="appli-meteo" src="widgets/propagation-crue.html?v=168" title="Propagation hauteur d'eau de l'Aulne : prévision de la hauteur de l'Aulne à Châteaulin" loading="lazy" scrolling="no"></iframe>
 </section>
 </main>
 

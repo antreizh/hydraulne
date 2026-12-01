@@ -575,7 +575,7 @@
   }
   function finPrechargement() { IDS_AULNE.forEach(function (id) { $(id).classList.remove("mwm-ancien"); }); }
 
-  /* Instantané publié par l'appli toutes les 3 heures (workflow « Instantané Aulne », data/aulne/chateaulin.json,
+  /* Instantané publié par l'appli toutes les 3 heures (workflow « Instantané Aulne », data/aulne/chateaulin.json, toutes les heures depuis le 01/12/2026,
      depuis le 27/11/2026) : affiché aussitôt, car Hub'Eau peut mettre plus de 20 s à répondre, surtout le matin.
      Les dernières mesures lues en direct le remplacent dès qu'elles arrivent. Les valeurs journalières depuis 2010
      (les requêtes les plus lourdes) sont reprises de l'instantané ; Hub'Eau n'est interrogé pour elles qu'en son absence. */
@@ -724,6 +724,7 @@
       $("mwm-aulne-var").innerHTML = parts.length ? "hauteur " + parts.map(function (s) { return '<span class="mwm-nw">' + s + "</span>"; }).join(" · ") : "";
       $("mwm-aulne-var").title = h.length ? "Hauteur d'eau à l'échelle de la station, mesure de " + hm(new Date(h[0].t)) + infoN1 : "";
       tAulne = tMes; finPrechargement(); memoriserAulne();
+      rafraichirOv("aulne");                              // cadre ⓘ ouvert : dernière hauteur mesurée
   }
 
   /* « Ce que signifie la hauteur à Châteaulin » (repris du widget Propagation hauteur d'eau de l'Aulne, 30/11/2026) :
@@ -814,13 +815,23 @@
   root.appendChild(ov);
   var ouvertePar = null;
   function fermer() { ov.hidden = true; if (ouvertePar) { try { ouvertePar.focus(); } catch (e) {} } ouvertePar = null; }
-  function ouvrir(cle, btn) {
-    var e = ECHELLES[cle]; if (!e) return;
+  // Contenu du cadre ⓘ ; refait aussi quand une mesure plus récente arrive pendant qu'il est ouvert (01/12/2026)
+  function remplirOv(cle) {
+    var e = ECHELLES[cle]; if (!e) return false;
+    ov.setAttribute("data-cle", cle);
     var suite = e.suite ? e.suite() : "";
     ov.setAttribute("aria-label", "Échelle de situation : " + e.titre + suite);
     ov.innerHTML = '<button type="button" class="mwm-ov-x" aria-label="Fermer">×</button><h4><span class="mwm-ov-t">' + e.titre + "</span>" +
       (suite ? ' <span class="mwm-ov-suite">' + suite.trim() + "</span>" : "") + "</h4><p>" + e.texte + "</p><table>" +
       e.lignes().map(function (l) { return "<tr><td>" + l[0] + "</td><td>" + l[1] + "</td></tr>"; }).join("") + "</table>" + (e.apres ? e.apres() : "");
+    return true;
+  }
+  function rafraichirOv(cle) {
+    if (ov.hidden || ov.getAttribute("data-cle") !== cle) return;
+    var st = ov.scrollTop; remplirOv(cle); ov.scrollTop = st;
+  }
+  function ouvrir(cle, btn) {
+    if (!remplirOv(cle)) return;
     ov.hidden = false; ov.scrollTop = 0; ouvertePar = btn;
     ov.querySelector(".mwm-ov-x").focus();
   }

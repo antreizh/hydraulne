@@ -1,4 +1,4 @@
-# Instantané de l'Aulne à Châteaulin et de la nappe de Saint-Ségal : toutes les 3 heures, copie des mesures Hub'Eau
+# Instantané de l'Aulne à Châteaulin et de la nappe de Saint-Ségal : toutes les heures (3 h jusqu'au 01/12/2026), copie des mesures Hub'Eau
 # utiles au mini-widget « Situation hydrologique » dans data/aulne/chateaulin.json et data/nappe/saint-segal.json (nappe
 # depuis le 28/11/2026), et de la réponse VigiEau pour Châteaulin dans data/vigieau/chateaulin.json (28/11/2026). Le widget l'affiche aussitôt (Hub'Eau peut mettre
 # plus de 20 s à répondre, surtout le matin), puis le complète par les dernières mesures lues en direct.
@@ -7,7 +7,10 @@ name: Instantané Aulne
 
 on:
   schedule:
-    - cron: "23 2-23/3 * * *"     # 2 h 23, 5 h 23, 8 h 23 … UTC (5 h 23 UTC = 6 h 23 en hiver, avant les visites du matin)
+    # toutes les heures à hh:23 UTC depuis le 01/12/2026 : GitHub saute beaucoup de passages programmés (2 à 3 par jour
+    # seulement avec un passage toutes les 3 h, d'où des instantanés vieux de 8 à 10 h) ; avec un passage par heure,
+    # l'instantané reste récent même quand des passages sont sautés.
+    - cron: "23 * * * *"
   workflow_dispatch:
 
 permissions:

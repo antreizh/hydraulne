@@ -530,6 +530,7 @@
           (surH && q.length ? "<dt>Débit</dt><dd>" + m3(q[0].v) + "</dd>" : "") +
           "<dt>Dernière mesure</dt><dd>" + dmy(lastT) + " " + hm(lastT) + "</dd>" +
         "</dl>";
+      rafraichirOv("aulne");                              // cadre ⓘ ouvert : dernière hauteur mesurée
     }).catch(function () {
       fail("mwh-aulne", "Impossible de récupérer le niveau de l'Aulne pour le moment.",
         "https://www.hydro.eaufrance.fr/stationhydro/J382182001/fiche");
@@ -629,11 +630,10 @@
     if (!ouvert) return;
     ouvert.ov.hidden = true; try { ouvert.btn.focus(); } catch (e) {} ouvert = null;
   }
-  function ouvrir(btn) {
-    var e = ECHELLES[btn.getAttribute("data-echelle")], carte = btn.closest(".mwh-card"); if (!e || !carte) return;
-    fermer();
-    var ov = carte.querySelector(".mwh-ov");
-    if (!ov) { ov = document.createElement("div"); ov.className = "mwh-ov"; ov.setAttribute("role", "dialog"); carte.appendChild(ov); }
+  // Contenu du cadre ⓘ ; refait aussi quand une mesure plus récente arrive pendant qu'il est ouvert (01/12/2026)
+  function remplirOv(ov, cle) {
+    var e = ECHELLES[cle];
+    ov.setAttribute("data-cle", cle);
     var suite = e.suite ? e.suite() : "";
     ov.setAttribute("aria-label", "Échelle de situation : " + e.titre + suite);
     ov.innerHTML = '<button type="button" class="mwh-ov-x" aria-label="Fermer">×</button><h4><span class="mwh-ov-t">' + e.titre + "</span>" +
@@ -641,6 +641,17 @@
       e.lignes().map(function (l) {
         return "<tr><td>" + l[0] + "</td><td>" + l[1] + "</td>" + (l[2] ? '<td class="mwh-ov-l">' + l[2] + "</td>" : "") + "</tr>";
       }).join("") + "</table>" + (e.apres ? e.apres() : "");
+  }
+  function rafraichirOv(cle) {
+    if (!ouvert || ouvert.ov.hidden || ouvert.ov.getAttribute("data-cle") !== cle) return;
+    var st = ouvert.ov.scrollTop; remplirOv(ouvert.ov, cle); ouvert.ov.scrollTop = st;
+  }
+  function ouvrir(btn) {
+    var cle = btn.getAttribute("data-echelle"), carte = btn.closest(".mwh-card"); if (!ECHELLES[cle] || !carte) return;
+    fermer();
+    var ov = carte.querySelector(".mwh-ov");
+    if (!ov) { ov = document.createElement("div"); ov.className = "mwh-ov"; ov.setAttribute("role", "dialog"); carte.appendChild(ov); }
+    remplirOv(ov, cle);
     ov.hidden = false; ov.scrollTop = 0; ouvert = { ov: ov, btn: btn };
     ov.querySelector(".mwh-ov-x").focus();
   }
