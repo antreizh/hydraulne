@@ -739,7 +739,8 @@
         .concat([pctVs(q1, "J-1"), pctVs(q7, "J-7"), pctVs(mN1 && mN1.v, "N-1")].filter(Boolean));
       $("mwm-aulne").title = "Situation selon la " + base + ", comparée à tous les jours des années précédentes (année entière) : " +
         Math.round(p * 100) + " % des jours étaient plus bas.";
-      $("mwm-aulne").innerHTML = pill(c.crit, c.col, "aulne") +
+      var bh = h.length ? bandeHauteur(hAulneM) : null;         // couleur selon la hauteur (échelle « Ce que signifie la hauteur »)
+      $("mwm-aulne").innerHTML = pill(c.crit, bh ? bh.col : c.col, "aulne") +
         '<small class="mwm-date">mesure du ' + jourCourt(new Date(q[0].t)) + " à " + hm(new Date(q[0].t)) + "</small>";
       // ligne débit : valeur + variations en % ; elle peut passer sur 2 lignes, sans couper une variation
       $("mwm-aulne-debit").innerHTML = debit.map(function (s) { return '<span class="mwm-nw">' + s + "</span>"; }).join(" · ");
@@ -784,6 +785,8 @@
     { h: 2.90, col: "#6b1d16", lbl: "Crue majeure", txt: "2,91 m en janvier 1995 ; 3,17 m le 13/12/2000 : environ 400 habitations et des équipements publics touchés en 2000-2001." }
   ];
   var hAulneM = null;                                    // dernière hauteur mesurée à Châteaulin (m)
+  // Couleur de la situation de l'Aulne (pastille) : celle de la hauteur du moment dans l'échelle ci-dessus (01/12/2026)
+  function bandeHauteur(h) { var r = null; if (h != null) IMPACTS_AULNE.forEach(function (c) { if (h >= c.h) r = c; }); return r; }
   function blocHauteurs(fs) {
     var I = IMPACTS_AULNE, hmin = -0.2, hmax = 3.4, top = 10, bot = 350, xL = 40, wB = 28, svg = "", ici = null;
     function Y(v) { return bot - (bot - top) * (v - hmin) / (hmax - hmin); }
@@ -831,7 +834,7 @@
         }));
       } },
     aulne: { titre: "Niveau de l'Aulne · Châteaulin",
-      texte: "Hauteur d'eau du moment (dernière mesure, toutes les 5 minutes), comparée aux hauteurs maximales journalières de tous les jours des années 2010 à 2025 (année entière, toutes saisons confondues). Le pourcentage est la part des jours où la hauteur était plus basse.",
+      texte: "Hauteur d'eau du moment (dernière mesure, toutes les 5 minutes), comparée aux hauteurs maximales journalières de tous les jours des années 2010 à 2025 (année entière, toutes saisons confondues). Le pourcentage est la part des jours où la hauteur était plus basse. La couleur de la pastille affichée suit la hauteur du moment, selon l'échelle « Ce que signifie la hauteur à Châteaulin » ci-dessous.",
       lignes: function () { return lignesRang(AULNE); },
       apres: function () { return blocHauteurs(14); } },
     nappe: { titre: "Nappe · Saint-Ségal",
@@ -1727,15 +1730,15 @@
 
 <section class="appli-onglet" id="o-cadran" role="tabpanel" aria-labelledby="b-cadran" hidden>
 <!-- Cadran de marée : page widgets/cadran-maree.html (même widget que sur le site antreizh.fr) -->
-<iframe class="appli-meteo" src="widgets/cadran-maree.html?v=164" title="Cadran de marée et de vent à Guily Glaz" loading="lazy" scrolling="no"></iframe>
+<iframe class="appli-meteo" src="widgets/cadran-maree.html?v=165" title="Cadran de marée et de vent à Guily Glaz" loading="lazy" scrolling="no"></iframe>
 </section>
 <section class="appli-onglet" id="o-histo" role="tabpanel" aria-labelledby="b-histo" hidden>
 <!-- Histo cadran : page widgets/histo-cadran.html (rejeu de l'historique, même widget que sur le site antreizh.fr) -->
-<iframe class="appli-meteo" src="widgets/histo-cadran.html?v=164" title="Histo cadran : rejeu des marées et vents à Guily Glaz" loading="lazy" scrolling="no"></iframe>
+<iframe class="appli-meteo" src="widgets/histo-cadran.html?v=165" title="Histo cadran : rejeu des marées et vents à Guily Glaz" loading="lazy" scrolling="no"></iframe>
 </section>
 <section class="appli-onglet" id="o-vent" role="tabpanel" aria-labelledby="b-vent" hidden>
 <!-- page externe (site antreizh.fr) : hauteur fixée à l'écran, défilement dans le cadre ; ?v= augmenté avec la version pour que les téléphones rechargent la page -->
-<iframe class="appli-meteo appli-externe" src="https://www.antreizh.fr/widgets/vent/widget-vent.html?v=164" title="Vent et pression à Lanvéoc-Poulmic" loading="lazy"></iframe>
+<iframe class="appli-meteo appli-externe" src="https://www.antreizh.fr/widgets/vent/widget-vent.html?v=165" title="Vent et pression à Lanvéoc-Poulmic" loading="lazy"></iframe>
 </section>
 <section class="appli-onglet" id="o-hydro" role="tabpanel" aria-labelledby="b-hydro" hidden>
 <!-- ===== Widget Hydro (identique à widget-hydro.html) ===== -->
@@ -2224,8 +2227,11 @@
       var lastT = new Date(h.length ? h[0].t : q[0].t);
 
       var bar = barre(CLASSES_RIV);
+      // couleur du bandeau : celle de la hauteur du moment dans l'échelle « Ce que signifie la hauteur » (01/12/2026)
+      var bh = h.length ? bandeHauteur(h[0].v / 1000) : null, colH = bh ? bh.col : cls.col;
+      var icoH = bh ? ({ "#5b2a86": "🟣", "#2f80c9": "🔵", "#2e9e6a": "🟢", "#e0b100": "🟡", "#f0a04b": "🟠", "#e67e22": "🟠" }[colH] || "🔴") : cls.ico;
       $("mwh-aulne").innerHTML =
-        '<div class="mwh-badge" style="background:' + cls.col + '"><div class="mwh-badge-ico">' + cls.ico + "</div><div>" +
+        '<div class="mwh-badge" style="background:' + colH + '"><div class="mwh-badge-ico">' + icoH + "</div><div>" +
         '<div class="mwh-badge-lbl">Criticité · ' + esc(cls.lbl) + '</div><div class="mwh-badge-val">' + info("aulne") + cls.crit + "</div></div></div>" +
         '<p class="mwh-msg">' + cls.msg + " " +
         (below === 0 ? quoi + " " + moins + " que tous les jours mesurés " + periode + "."
@@ -2264,6 +2270,8 @@
     { h: 2.90, col: "#6b1d16", lbl: "Crue majeure", txt: "2,91 m en janvier 1995 ; 3,17 m le 13/12/2000 : environ 400 habitations et des équipements publics touchés en 2000-2001." }
   ];
   var hAulneM = null;                                    // dernière hauteur mesurée à Châteaulin (m)
+  // Couleur de la situation de l'Aulne (pastille) : celle de la hauteur du moment dans l'échelle ci-dessus (01/12/2026)
+  function bandeHauteur(h) { var r = null; if (h != null) IMPACTS_AULNE.forEach(function (c) { if (h >= c.h) r = c; }); return r; }
   function blocHauteurs(fs) {
     var I = IMPACTS_AULNE, hmin = -0.2, hmax = 3.4, top = 10, bot = 350, xL = 40, wB = 28, svg = "", ici = null;
     function Y(v) { return bot - (bot - top) * (v - hmin) / (hmax - hmin); }
@@ -2316,7 +2324,7 @@
         }));
       } },
     aulne: { titre: "Niveau de l'Aulne · Châteaulin",
-      texte: "Hauteur d'eau du moment (dernière mesure, toutes les 5 minutes), comparée aux hauteurs maximales journalières de tous les jours des années 2010 à 2025 (année entière, toutes saisons confondues). Le pourcentage est la part des jours où la hauteur était plus basse.",
+      texte: "Hauteur d'eau du moment (dernière mesure, toutes les 5 minutes), comparée aux hauteurs maximales journalières de tous les jours des années 2010 à 2025 (année entière, toutes saisons confondues). Le pourcentage est la part des jours où la hauteur était plus basse. La couleur de la pastille affichée suit la hauteur du moment, selon l'échelle « Ce que signifie la hauteur à Châteaulin » ci-dessous.",
       lignes: function () { return lignesRang(CLASSES_RIV); },
       apres: function () { return blocHauteurs(12.5); } },
     nappe: { titre: "Nappe · Saint-Ségal",
@@ -2364,40 +2372,40 @@
 
 <!-- ===== Tableaux météo et nappe : pages séparées (meteo-*.html), affichées dans des cadres, un onglet chacun ===== -->
 <section class="appli-onglet" id="o-pluie-temperature" role="tabpanel" aria-labelledby="b-pluie-temperature" hidden>
-<iframe class="appli-meteo" src="meteo-pluie-temperature.html?v=164" title="Pluie et température du secteur de Châteaulin" loading="lazy" scrolling="no"></iframe>
+<iframe class="appli-meteo" src="meteo-pluie-temperature.html?v=165" title="Pluie et température du secteur de Châteaulin" loading="lazy" scrolling="no"></iframe>
 </section>
 <section class="appli-onglet" id="o-pluviometrie" role="tabpanel" aria-labelledby="b-pluviometrie" hidden>
-<iframe class="appli-meteo" src="meteo-pluviometrie.html?v=164" title="Pluviométrie du secteur de Châteaulin" loading="lazy" scrolling="no"></iframe>
+<iframe class="appli-meteo" src="meteo-pluviometrie.html?v=165" title="Pluviométrie du secteur de Châteaulin" loading="lazy" scrolling="no"></iframe>
 </section>
 <section class="appli-onglet" id="o-temperature" role="tabpanel" aria-labelledby="b-temperature" hidden>
-<iframe class="appli-meteo" src="meteo-temperature.html?v=164" title="Température moyenne du secteur de Châteaulin" loading="lazy" scrolling="no"></iframe>
+<iframe class="appli-meteo" src="meteo-temperature.html?v=165" title="Température moyenne du secteur de Châteaulin" loading="lazy" scrolling="no"></iframe>
 </section>
 <section class="appli-onglet" id="o-nappe-pluie" role="tabpanel" aria-labelledby="b-nappe-pluie" hidden>
-<iframe class="appli-meteo" src="meteo-nappe-30-jours.html?v=164" title="Nappe de Saint-Ségal sur les 30 derniers jours" loading="lazy" scrolling="no"></iframe>
-<iframe class="appli-meteo" src="meteo-correlation-nappe-pluie.html?v=164" title="Réponse de la nappe de Saint-Ségal à la pluie, par mois" loading="lazy" scrolling="no"></iframe>
+<iframe class="appli-meteo" src="meteo-nappe-30-jours.html?v=165" title="Nappe de Saint-Ségal sur les 30 derniers jours" loading="lazy" scrolling="no"></iframe>
+<iframe class="appli-meteo" src="meteo-correlation-nappe-pluie.html?v=165" title="Réponse de la nappe de Saint-Ségal à la pluie, par mois" loading="lazy" scrolling="no"></iframe>
 </section>
 <section class="appli-onglet" id="o-correlation" role="tabpanel" aria-labelledby="b-correlation" hidden>
-<iframe class="appli-meteo" src="meteo-graphique-nappe-pluie.html?v=164" title="Graphique nappe et pluie à Saint-Ségal" loading="lazy" scrolling="no"></iframe>
-<iframe class="appli-meteo" src="meteo-reponse-nappe-10mm.html?v=164" title="Réponse de la nappe à 10 mm de pluie tombés le jour J (2015-2025)" loading="lazy" scrolling="no"></iframe>
+<iframe class="appli-meteo" src="meteo-graphique-nappe-pluie.html?v=165" title="Graphique nappe et pluie à Saint-Ségal" loading="lazy" scrolling="no"></iframe>
+<iframe class="appli-meteo" src="meteo-reponse-nappe-10mm.html?v=165" title="Réponse de la nappe à 10 mm de pluie tombés le jour J (2015-2025)" loading="lazy" scrolling="no"></iframe>
 </section>
 <section class="appli-onglet" id="o-spezet" role="tabpanel" aria-labelledby="b-spezet" hidden>
-<iframe class="appli-meteo" src="meteo-spezet-nappe-pluie.html?v=164" title="Pluviométrie et nappe à Spézet" loading="lazy" scrolling="no"></iframe>
+<iframe class="appli-meteo" src="meteo-spezet-nappe-pluie.html?v=165" title="Pluviométrie et nappe à Spézet" loading="lazy" scrolling="no"></iframe>
 </section>
 <section class="appli-onglet" id="o-ss-sp" role="tabpanel" aria-labelledby="b-ss-sp" hidden>
-<iframe class="appli-meteo" src="meteo-nappes-ss-sp.html?v=164" title="Nappes de Saint-Ségal et de Spézet : écart à la moyenne" loading="lazy" scrolling="no"></iframe>
+<iframe class="appli-meteo" src="meteo-nappes-ss-sp.html?v=165" title="Nappes de Saint-Ségal et de Spézet : écart à la moyenne" loading="lazy" scrolling="no"></iframe>
 </section>
 <!-- ===== fin des tableaux météo ===== -->
 <section class="appli-onglet" id="o-onde-maree" role="tabpanel" aria-labelledby="b-onde-maree" hidden>
 <!-- Onde marée : page widgets/onde-maree.html (carte animée de la marée dans l'Aulne maritime, de Landévennec à Guily Glaz) -->
-<iframe class="appli-meteo" src="widgets/onde-maree.html?v=164" title="Onde marée : carte animée de la marée dans l'Aulne maritime" loading="lazy" scrolling="no"></iframe>
+<iframe class="appli-meteo" src="widgets/onde-maree.html?v=165" title="Onde marée : carte animée de la marée dans l'Aulne maritime" loading="lazy" scrolling="no"></iframe>
 </section>
 <section class="appli-onglet" id="o-bulle" role="tabpanel" aria-labelledby="b-bulle" hidden>
 <!-- Bulle marée-vent : page widgets/bulle-maree-vent.html (bulle 3D des 24 dernières heures, mêmes mesures que le Cadran) -->
-<iframe class="appli-meteo" src="widgets/bulle-maree-vent.html?v=164" title="Bulle marée-vent : marée à Guily Glaz et vent des dernières 24 heures en 3D" loading="lazy" scrolling="no"></iframe>
+<iframe class="appli-meteo" src="widgets/bulle-maree-vent.html?v=165" title="Bulle marée-vent : marée à Guily Glaz et vent des dernières 24 heures en 3D" loading="lazy" scrolling="no"></iframe>
 </section>
 <section class="appli-onglet" id="o-propagation" role="tabpanel" aria-labelledby="b-propagation" hidden>
 <!-- Propagation hauteur d'eau de l'Aulne : page widgets/propagation-crue.html (prévision 16 h de la hauteur de l'Aulne à Châteaulin, modèle aulne_prevision v2) -->
-<iframe class="appli-meteo" src="widgets/propagation-crue.html?v=164" title="Propagation hauteur d'eau de l'Aulne : prévision de la hauteur de l'Aulne à Châteaulin" loading="lazy" scrolling="no"></iframe>
+<iframe class="appli-meteo" src="widgets/propagation-crue.html?v=165" title="Propagation hauteur d'eau de l'Aulne : prévision de la hauteur de l'Aulne à Châteaulin" loading="lazy" scrolling="no"></iframe>
 </section>
 </main>
 

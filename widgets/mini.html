@@ -683,7 +683,8 @@
         .concat([pctVs(q1, "J-1"), pctVs(q7, "J-7"), pctVs(mN1 && mN1.v, "N-1")].filter(Boolean));
       $("mwm-aulne").title = "Situation selon la " + base + ", comparée à tous les jours des années précédentes (année entière) : " +
         Math.round(p * 100) + " % des jours étaient plus bas.";
-      $("mwm-aulne").innerHTML = pill(c.crit, c.col, "aulne") +
+      var bh = h.length ? bandeHauteur(hAulneM) : null;         // couleur selon la hauteur (échelle « Ce que signifie la hauteur »)
+      $("mwm-aulne").innerHTML = pill(c.crit, bh ? bh.col : c.col, "aulne") +
         '<small class="mwm-date">mesure du ' + jourCourt(new Date(q[0].t)) + " à " + hm(new Date(q[0].t)) + "</small>";
       // ligne débit : valeur + variations en % ; elle peut passer sur 2 lignes, sans couper une variation
       $("mwm-aulne-debit").innerHTML = debit.map(function (s) { return '<span class="mwm-nw">' + s + "</span>"; }).join(" · ");
@@ -728,6 +729,8 @@
     { h: 2.90, col: "#6b1d16", lbl: "Crue majeure", txt: "2,91 m en janvier 1995 ; 3,17 m le 13/12/2000 : environ 400 habitations et des équipements publics touchés en 2000-2001." }
   ];
   var hAulneM = null;                                    // dernière hauteur mesurée à Châteaulin (m)
+  // Couleur de la situation de l'Aulne (pastille) : celle de la hauteur du moment dans l'échelle ci-dessus (01/12/2026)
+  function bandeHauteur(h) { var r = null; if (h != null) IMPACTS_AULNE.forEach(function (c) { if (h >= c.h) r = c; }); return r; }
   function blocHauteurs(fs) {
     var I = IMPACTS_AULNE, hmin = -0.2, hmax = 3.4, top = 10, bot = 350, xL = 40, wB = 28, svg = "", ici = null;
     function Y(v) { return bot - (bot - top) * (v - hmin) / (hmax - hmin); }
@@ -775,7 +778,7 @@
         }));
       } },
     aulne: { titre: "Niveau de l'Aulne · Châteaulin",
-      texte: "Hauteur d'eau du moment (dernière mesure, toutes les 5 minutes), comparée aux hauteurs maximales journalières de tous les jours des années 2010 à 2025 (année entière, toutes saisons confondues). Le pourcentage est la part des jours où la hauteur était plus basse.",
+      texte: "Hauteur d'eau du moment (dernière mesure, toutes les 5 minutes), comparée aux hauteurs maximales journalières de tous les jours des années 2010 à 2025 (année entière, toutes saisons confondues). Le pourcentage est la part des jours où la hauteur était plus basse. La couleur de la pastille affichée suit la hauteur du moment, selon l'échelle « Ce que signifie la hauteur à Châteaulin » ci-dessous.",
       lignes: function () { return lignesRang(AULNE); },
       apres: function () { return blocHauteurs(14); } },
     nappe: { titre: "Nappe · Saint-Ségal",
