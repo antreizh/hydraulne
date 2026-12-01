@@ -155,9 +155,11 @@
   };
   // conséquences à Châteaulin (hauteur à l'échelle du pont routier, m)
   var IMPACTS = [
-    // couleurs harmonisées le 30/11/2026 avec la situation du niveau de l'Aulne du mini-widget : vert = normal,
-    // orange = vigilance, rouge = critique (crue), de plus en plus foncé avec la hauteur
-    { h: 0,    col: "#2e9e6a", lbl: "Dans son lit", txt: "Pas de conséquence en ville." },
+    // couleurs harmonisées avec la situation du niveau de l'Aulne du mini-widget (30/11 et 01/12/2026) : violet = critique
+    // (étiage, sous 0), bleu = préoccupant (proche de 0), vert = normal, orange = vigilance, rouges = critique (crue)
+    { h: -99,  col: "#5b2a86", lib: "sous 0,00 m", lbl: "Étiage critique", txt: "Sous le zéro de l'échelle : étiage sévère, débit d'environ 2 m³/s ou moins." },
+    { h: 0,    col: "#2f80c9", lib: "de 0,00 à 0,10 m", lbl: "Basses eaux préoccupantes", txt: "Proche du zéro de l'échelle : faible débit d'étiage, environ 2 à 5 m³/s." },
+    { h: 0.10, col: "#2e9e6a", lib: "de 0,10 à 1,30 m", lbl: "Dans son lit", txt: "Pas de conséquence en ville.", op: 0.06 },
     { h: 1.30, col: "#f0a04b", lbl: "Chemin de halage fermé", txt: "1,33 m le 31/12/2022 : accès au halage interdit, pas encore de débordement." },
     { h: 1.50, col: "#e67e22", lbl: "Seuil d'alerte communal", txt: "1,50 m : l'Aulne peut sortir de son lit par endroits." },
     { h: 1.90, col: "#c0392b", lbl: "Quais submergés", txt: "1,97 m le 01/01/2023 ; 2,00 m le 03/01/2024 : quais envahis, bateau poussé sur le quai (D770 vers Port-Launay). Rue Neuve vers 1,94 m." },
@@ -382,7 +384,7 @@
     IMPACTS.forEach(function (c, i) {
       var h2 = i + 1 < IMPACTS.length ? IMPACTS[i + 1].h : 9;
       if (h2 < ymin || c.h > ymax) return;
-      zones.appendChild(el("rect", { x: ml, width: W - ml - mr, y: Y(Math.min(h2, ymax)), height: Math.max(0, Y(Math.max(c.h, ymin)) - Y(Math.min(h2, ymax))), fill: c.col, opacity: i === 0 ? 0.06 : 0.13 }));
+      zones.appendChild(el("rect", { x: ml, width: W - ml - mr, y: Y(Math.min(h2, ymax)), height: Math.max(0, Y(Math.max(c.h, ymin)) - Y(Math.min(h2, ymax))), fill: c.col, opacity: c.op || 0.13 }));
       if (c.h > ymin && c.h < ymax) {
         zones.appendChild(el("line", { x1: ml, x2: W - mr, y1: Y(c.h), y2: Y(c.h), stroke: c.col, "stroke-width": 1.2, "stroke-dasharray": "4 3" }));
         zones.appendChild(el("text", { x: ml + 6, y: Y(c.h) - 4 < mt + 12 ? Y(c.h) + 14 : Y(c.h) - 4, "font-size": 12, "font-weight": 600, fill: c.col }, num(c.h, 2) + " m · " + c.lbl));
@@ -478,7 +480,7 @@
     var ici = impactDe(Math.max(last, max.h));
     $("mpc-impacts").innerHTML = IMPACTS.slice().reverse().map(function (c) {
       return '<li style="border-left-color:' + c.col + '"' + (c === ici ? ' class="mpc-ici"' : "") + "><b>" +
-        (c.h ? "dès " + num(c.h, 2) + " m · " : "moins de 1,30 m · ") + c.lbl + "</b>" + (c === ici ? " ◀" : "") + "<small>" + c.txt + "</small></li>";
+        (c.lib || "dès " + num(c.h, 2) + " m") + " · " + c.lbl + "</b>" + (c === ici ? " ◀" : "") + "<small>" + c.txt + "</small></li>";
     }).join("");
   }
 
