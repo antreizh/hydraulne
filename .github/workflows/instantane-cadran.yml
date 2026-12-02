@@ -1,0 +1,63 @@
+# Instantané du Cadran de marée : mesures des 26 dernières heures (Guily Glaz, vent et pression des 3 stations)
+# copiées dans data/cadran/instantane.json, pour que le widget s'affiche aussitôt puis se complète en direct.
+# Pré-chargement demandé à 7 h, 10 h, 13 h, 16 h, 19 h et 21 h (heure de Paris), le 02/12/2026.
+# Les passages sont programmés vers h-13 min (GitHub retarde ou saute souvent les passages à l'heure pile) ; les horaires
+# UTC couvrent l'heure d'hiver et l'heure d'été, et l'étape « Heure de Paris » ne garde que les 6 passages voulus.
+# Lancement manuel possible : onglet « Actions » > « Instantané Cadran » > « Run workflow » (toujours exécuté).
+name: Instantané Cadran
+
+on:
+  schedule:
+    - cron: "47 4,5,7,8,10,11,13,14,16,17,18,19 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: instantane-cadran
+  cancel-in-progress: false
+
+jobs:
+  instantane:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Heure de Paris
+        id: heure
+        run: |
+          # gardé si l'heure de Paris est entre 20 min avant et 60 min après l'un des horaires (passage retardé par GitHub)
+          go=$(TZ=Europe/Paris python3 -c "
+          import datetime as d; n = d.datetime.now(); m = n.hour * 60 + n.minute
+          print('oui' if any(-20 <= m - h * 60 < 60 for h in (7, 10, 13, 16, 19, 21)) else 'non')")
+          echo "Heure de Paris : $(TZ=Europe/Paris date +%H:%M) → pré-chargement : $go"
+          [ "${{ github.event_name }}" = "workflow_dispatch" ] && go=oui
+          echo "go=$go" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        if: steps.heure.outputs.go == 'oui'
+
+      - name: Lire Hub'Eau (Guily Glaz) et Météo-France (vent 6 min)
+        if: steps.heure.outputs.go == 'oui'
+        run: python3 .github/scripts/instantane_cadran.py .
+
+      - name: Publier l'instantané
+        if: steps.heure.outputs.go == 'oui'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add -N data/ 2>/dev/null || true
+          if git diff --quiet -- data/; then
+            echo "Instantané inchangé."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/
+          git commit -m "Instantané Cadran ($(date -u +%Y-%m-%dT%H:%MZ))"
+          for i in 1 2 3; do
+            git pull --rebase origin main && git push origin HEAD:main && break
+            sleep $((i * 15))
+          done
+          gh api -X POST "repos/${{ github.repository }}/pages/builds" >/dev/null || echo "Republication : demande refusée, elle se fera au prochain envoi."

@@ -132,7 +132,9 @@
     urlHubeau: "https://hubeau.eaufrance.fr/api/v2/hydrometrie/observations_tr",
     urlCoefs: "https://appli.antreizh.fr/data/maree-brest/predictions-shom.csv",   // coefficients (archive SHOM de l'appli)
     urlArchiveGG: "https://appli.antreizh.fr/data/maree-guily-glaz/",             // historique archivé (trous Hub'Eau comblés via Vigicrues)
-    refreshMinutes: 10
+    refreshMinutes: 10,
+    // instantané pré-chargé à 7 h, 10 h, 13 h, 16 h, 19 h et 21 h (workflow « Instantané Cadran », 02/12/2026) : affiché aussitôt
+    urlInstantane: "https://appli.antreizh.fr/data/cadran/instantane.json"
   };
   /* ============================================================== */
 
@@ -370,10 +372,14 @@
       .then(function (txt) {
         var lignes = txt.trim().split(/\r?\n/); if (lignes.length < 2) throw new Error("vide");
         var tete = lignes[0].split(";").map(function (s) { return s.trim(); });
-        var obs = lignes.slice(1).map(function (l) {
+        return regrouper(lignes.slice(1).map(function (l) {
           var c = l.split(";"), p = {}; tete.forEach(function (h, k) { p[h] = c[k]; });
           return { t: new Date(String(p.validity_time || p.reference_time || "").trim()), ff: num(p.ff), dd: num(p.dd), fx: premier(p, ["raf10", "fxi10", "raf"]), pm: num(p.pmer) };
-        }).filter(function (p) { return !isNaN(p.t); });
+        }).filter(function (p) { return !isNaN(p.t); }));
+      });
+  }
+  // mesures 6 min [{ t, ff, dd, fx, pm }] -> heures [{ t, nd, dd, raf }] + .pres (pression, hPa)
+  function regrouper(obs) {
         // pression au niveau de la mer (Pa -> hPa), mesures toutes les 6 minutes
         var pres = obs.filter(function (p) { return p.pm != null; }).map(function (p) { return { t: p.t, p: p.pm / 100 }; }).sort(function (a, b) { return a.t - b.t; });
         obs = obs.filter(function (p) { return p.ff != null; });
@@ -390,7 +396,28 @@
         }).sort(function (a, b) { return a.t - b.t; });
         res.pres = pres;
         return res;
+  }
+
+  /* Instantané pré-chargé (data/cadran/instantane.json) : affiché dès l'ouverture, avant les mesures en direct,
+     qui le remplacent dès qu'elles arrivent. Ignoré s'il a plus de 26 heures. */
+  var enDirect = false, majInst = null;
+  function depl(s) { return s && s.p ? s.p.map(function (r) { return [new Date(s.t0 + r[0] * 60000)].concat(r.slice(1)); }) : []; }
+  function chargerInstantane() {
+    return getText(CFG.urlInstantane + "?t=" + Math.floor(Date.now() / 6e5), {}).then(function (txt) {
+      var j = JSON.parse(txt), m = new Date(j.maj);
+      if (enDirect || !(Date.now() - m < 26 * H)) return;
+      var g = depl(j.gg).map(function (r) { return { t: r[0], h: r[1] / 1000 }; });
+      if (g.length && !gg.length) gg = g;
+      CFG.stations.forEach(function (st, i) {
+        var s = j.stations && j.stations[st.id];
+        if (!s || vents[i].length) return;
+        var r = regrouper(depl(s).map(function (x) { return { t: x[0], ff: x[1], dd: x[2], fx: x[3], pm: x[4] }; }));
+        vents[i] = r;
+        if (i === 1 && r.pres.length && !pression.length) pression = r.pres;   // Lanvéoc
       });
+      majInst = m; maj = m;
+      dessiner();
+    }).catch(function () {});
   }
 
   // Coefficients de marée : prédictions officielles du SHOM pour Brest (pleines mers), archivées 3 fois par jour avec
@@ -406,13 +433,14 @@
   function coefA(d) { if (!coefs.length) return null; var q = plusProche(coefs, d); return Math.abs(q.t - d) <= 373 * 60e3 ? q.c : null; }
 
   function charger() {
+    if (!enDirect && !maj) chargerInstantane();
     var p = [chargerMaree()].concat(CFG.stations.map(function (s) { return chargerStation(s).catch(function () { return null; }); }));
     p.push(chargerCoefs());
     Promise.all(p.map(function (x, i) { return i ? x : x.catch(function () { return null; }); })).then(function (r) {
       if (r[0] && r[0].length) gg = r[0];
       for (var i = 0; i < 3; i++) if (r[i + 1]) vents[i] = r[i + 1];
       if (r[2] && r[2].pres && r[2].pres.length) pression = r[2].pres;   // Lanvéoc
-      maj = new Date();
+      if (r[1] || r[2] || r[3] || !majInst) { maj = new Date(); enDirect = true; }   // sinon : l'instantané reste affiché
       dessiner();
     });
   }
@@ -577,7 +605,8 @@
     });
     var der = G.length ? G[G.length - 1].t : null;
     document.getElementById("mcd-maj").textContent = maj
-      ? "Vent actualisé le " + fmtJ.format(maj) + " à " + fmtH.format(maj) + (der ? " · dernière mesure de marée " + fmtH.format(der) : "")
+      ? (enDirect ? "Vent actualisé le " : "Vent relevé le ") + fmtJ.format(maj) + " à " + fmtH.format(maj) + (der ? " · dernière mesure de marée " + fmtH.format(der) : "") +
+        (enDirect ? "" : " · actualisation en cours…")
       : "Chargement des mesures…";
   }
 
