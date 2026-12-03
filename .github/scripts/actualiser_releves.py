@@ -7,8 +7,10 @@ servent à l'affichage immédiat et de secours si une source ne répond pas.
 
 Sources (sans clé) :
   - Météo-France, fichier quotidien du Finistère (station 29263002 ST-SEGAL S A) : pluie RR, température TNTXM ;
-  - Hub'Eau, piézomètre de Kergadalen 03103X0047/PZ : niveau de la nappe (m NGF), série journalière
-    complétée, en cas de retard de publication, par la moyenne journalière des mesures horaires.
+  - Météo-France, même fichier, station 29249002 (Saint-Goazec) : pluie RR de la page Spézet ;
+  - Hub'Eau, piézomètres de Kergadalen 03103X0047/PZ (Saint-Ségal) et du Fell 03113X0031/F (Spézet) :
+    niveau de la nappe (m NGF), série journalière complétée, en cas de retard de publication, par la
+    moyenne journalière des mesures horaires.
 
 Seules les constantes de données sont réécrites (SNAP, SNAP_RR, SNAP_TT et, si Météo-France
 renomme son fichier en début d'année, MF_URL). Une série n'est jamais raccourcie : en cas de
@@ -20,7 +22,9 @@ import csv, datetime as dt, gzip, io, json, re, sys, time, urllib.request
 from zoneinfo import ZoneInfo
 
 STATION = "29263002"
+STATION_SPEZET = "29249002"      # Saint-Goazec : pluie de la page « Pluviométrie et nappe à Spézet »
 BSS = "03103X0047/PZ"
+BSS_SPEZET = "03113X0031/F"
 S3 = "https://meteofrance.s3.sbg.io.cloud.ovh.net"
 PREFIXE = "data/synchro_ftp/BASE/QUOT/Q_29_latest"
 FICHIER_MF = re.compile(r"data/synchro_ftp/BASE/QUOT/Q_29_latest-(\d{4})-(\d{4})_RR-T-Vent\.csv\.gz")
@@ -58,7 +62,8 @@ def fmt(v):
 
 # ---------------------------------------------------------------- Météo-France
 def meteo_france():
-    """→ (url du fichier, {date: (RR, TNTXM)}) pour la station, valeurs en texte ('' si absente)."""
+    """→ (url du fichier, {date: (RR, TNTXM)}) pour la station de Saint-Ségal, {date: RR} pour celle de
+    Saint-Goazec (Spézet), valeurs en texte ('' si absente)."""
     xml = lire_url(f"{S3}/?list-type=2&prefix={PREFIXE}").decode("utf-8", "replace")
     cles = sorted(set(m.group(0) for m in FICHIER_MF.finditer(xml)), key=lambda k: FICHIER_MF.search(k).group(2))
     if not cles:
@@ -68,15 +73,22 @@ def meteo_france():
     lignes = csv.reader(io.StringIO(texte), delimiter=";")
     tete = [h.strip() for h in next(lignes)]
     iP, iD, iR, iT = tete.index("NUM_POSTE"), tete.index("AAAAMMJJ"), tete.index("RR"), tete.index("TNTXM")
-    vals = {}
+    vals, spezet = {}, {}
     for c in lignes:
-        if len(c) > iT and c[iP].strip() == STATION:
+        if len(c) <= iT:
+            continue
+        poste = c[iP].strip()
+        if poste == STATION:
             d = c[iD].strip(); d = f"{d[:4]}-{d[4:6]}-{d[6:8]}"
             vals[d] = (c[iR].strip(), c[iT].strip())
+        elif poste == STATION_SPEZET:
+            d = c[iD].strip(); d = f"{d[:4]}-{d[4:6]}-{d[6:8]}"
+            spezet[d] = c[iR].strip()
     if not vals:
         raise RuntimeError("station 29263002 absente du fichier Météo-France")
     log(f"Météo-France : {url.rsplit('/', 1)[1]}, {len(vals)} jours, dernier {max(vals)}")
-    return url, vals
+    log(f"  Saint-Goazec ({STATION_SPEZET}) : {len(spezet)} jours" + (f", dernier {max(spezet)}" if spezet else ""))
+    return url, vals, spezet
 
 
 # ---------------------------------------------------------------- Hub'Eau
@@ -95,21 +107,31 @@ def moyennes_tr(mesures, apres, aujourd_hui, minimum=12):
     return {j: round(sum(l) / len(l), 2) for j, l in jours.items() if len(l) >= minimum}
 
 
-def hubeau(depuis):
-    url = f"{HUBEAU}?code_bss={BSS}&date_debut_mesure={depuis}&fields=date_mesure,niveau_nappe_eau&size=20000"
+_hubeau_cache = {}
+
+
+def hubeau(depuis, bss=BSS):
+    """Niveau journalier de la nappe depuis `depuis` ; un seul appel par piézomètre et par date de départ."""
+    if (depuis, bss) not in _hubeau_cache:
+        _hubeau_cache[(depuis, bss)] = _hubeau(depuis, bss)
+    return dict(_hubeau_cache[(depuis, bss)])
+
+
+def _hubeau(depuis, bss):
+    url = f"{HUBEAU}?code_bss={bss}&date_debut_mesure={depuis}&fields=date_mesure,niveau_nappe_eau&size=20000"
     data = json.loads(lire_url(url)).get("data") or []
     vals = {d["date_mesure"][:10]: float(d["niveau_nappe_eau"]) for d in data
             if d.get("date_mesure") and d.get("niveau_nappe_eau") is not None}
     if not vals:
-        raise RuntimeError("aucune mesure Hub'Eau")
-    log(f"Hub'Eau depuis {depuis} : {len(vals)} jours, dernier {max(vals)}")
+        raise RuntimeError(f"aucune mesure Hub'Eau ({bss})")
+    log(f"Hub'Eau {bss} depuis {depuis} : {len(vals)} jours, dernier {max(vals)}")
     # La série journalière (reprise d'ADES) est parfois publiée avec plusieurs jours de retard.
     # Les jours manquants sont complétés par la moyenne des mesures horaires (« temps réel ») ;
     # la valeur journalière les remplace dès qu'elle est publiée.
     try:
         dernier = max(vals)
         aujourd_hui = dt.datetime.now(ZoneInfo("Europe/Paris")).date().isoformat()
-        url = f"{HUBEAU_TR}?code_bss={BSS}&date_debut_mesure={dernier}&fields=date_mesure,niveau_eau_ngf&size=20000&sort=asc"
+        url = f"{HUBEAU_TR}?code_bss={bss}&date_debut_mesure={dernier}&fields=date_mesure,niveau_eau_ngf&size=20000&sort=asc"
         tr = json.loads(lire_url(url)).get("data") or []
         complement = moyennes_tr([(d["date_mesure"], d["niveau_eau_ngf"]) for d in tr
                                   if d.get("date_mesure") and d.get("niveau_eau_ngf") is not None], dernier, aujourd_hui)
@@ -202,19 +224,50 @@ def page_graphique(t, mf, annee):
     return remplacer(t, "SNAP", json.dumps(snap, ensure_ascii=False, separators=(",", ":")))
 
 
+def page_nappes_ss_sp(t, annee):
+    """Page « Nappes SS-SP relatif » : niveaux journaliers des deux piézomètres (la climatologie ne change pas)."""
+    snap = json.loads(constante(t, "SNAP"))
+    for cle, bss in (("ss", BSS), ("sp", BSS_SPEZET)):
+        ancien = {d: v for d, v in snap[cle]["niv"]}
+        neuf = dict(ancien); neuf.update(hubeau(f"{annee}-01-01", bss))
+        controle(ancien, neuf, f"nappes SS-SP, {cle}")
+        snap[cle]["niv"] = [[d, round(neuf[d], 2)] for d in sorted(neuf)]
+    return remplacer(t, "SNAP", json.dumps(snap, ensure_ascii=False, separators=(",", ":")))
+
+
+def page_spezet(t, spezet, annee):
+    """Page « Pluviométrie et nappe à Spézet » : nappe du Fell (Hub'Eau) et pluie de Saint-Goazec (Météo-France).
+    La pluie n'est actualisée que si le fichier Météo-France a pu être lu."""
+    snap = json.loads(constante(t, "SNAP"))
+    piezo = {d: v for d, v in snap["piezo"]}
+    piezo2 = dict(piezo); piezo2.update(hubeau(f"{annee}-01-01", BSS_SPEZET))
+    controle(piezo, piezo2, "Spézet, nappe")
+    snap["piezo"] = [[d, round(piezo2[d], 2)] for d in sorted(piezo2)]
+    if spezet:
+        pluie = {d: v for d, v in snap["pluie"]}
+        pluie2 = dict(pluie); pluie2.update({k: float(v) for k, v in spezet.items() if k.startswith(annee) and v != ""})
+        controle(pluie, pluie2, "Spézet, pluie")
+        snap["pluie"] = [[d, round(pluie2[d], 1)] for d in sorted(pluie2)]
+    else:
+        log("  Spézet : pluie non actualisée (fichier Météo-France injoignable ou station absente)")
+    return remplacer(t, "SNAP", json.dumps(snap, ensure_ascii=False, separators=(",", ":")))
+
+
 def main(base):
     import os
     annee = str(dt.datetime.now(ZoneInfo("Europe/Paris")).year)
     try:
-        mf_url, mf = meteo_france()
+        mf_url, mf, mf_spezet = meteo_france()
     except Exception as e:
-        log(f"Météo-France injoignable : {e}"); mf_url, mf = None, None
+        log(f"Météo-France injoignable : {e}"); mf_url, mf, mf_spezet = None, None, None
     pages = {
         "meteo-pluie-temperature.html": lambda t: page_meteo(t, mf_url, mf) if mf else None,
         "meteo-pluviometrie.html": lambda t: page_meteo(t, mf_url, mf, 0) if mf else None,
         "meteo-temperature.html": lambda t: page_meteo(t, mf_url, mf, 1) if mf else None,
         "meteo-nappe-30-jours.html": page_nappe_30,
         "meteo-graphique-nappe-pluie.html": lambda t: page_graphique(t, mf, annee) if mf else None,
+        "meteo-nappes-ss-sp.html": lambda t: page_nappes_ss_sp(t, annee),
+        "meteo-spezet-nappe-pluie.html": lambda t: page_spezet(t, mf_spezet, annee),
     }
     modifiees, erreurs = [], 0
     for nom, maj in pages.items():
