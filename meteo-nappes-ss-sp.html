@@ -53,12 +53,27 @@ h2{margin:0;font-size:22px;line-height:1.25;font-weight:600;text-wrap:balance}
 </section>
 </div>
 <script>
+// Requête avec délai maximal et une seconde tentative : Hub'Eau et le serveur Météo-France laissent parfois
+// une requête sans réponse ou la coupent. Une erreur 4xx (requête refusée) n'est pas retentée.
+async function lireURL(url, delai = 20000, essai = 0) {
+  const ctl = new AbortController(), minuterie = setTimeout(() => ctl.abort(), delai);
+  try {
+    const r = await fetch(url, { signal: ctl.signal });
+    if (!r.ok) { const e = new Error('HTTP ' + r.status); e.status = r.status; throw e; }
+    return r;
+  } catch (e) {
+    if (essai || (e.status >= 400 && e.status < 500)) throw e;
+    await new Promise((ok) => setTimeout(ok, 1500));
+    return lireURL(url, delai, 1);
+  } finally { clearTimeout(minuterie); }
+}
+const lireJSON = (url) => lireURL(url).then((r) => r.json());
+
 // Moyenne journalière (heure de Paris) des mesures horaires Hub'Eau « temps réel », pour les jours complets
 // après `apres` et avant aujourd'hui (au moins 12 mesures) : comble le retard de la série journalière.
 async function moyennesTR(bss, apres) {
-  const r = await fetch('https://hubeau.eaufrance.fr/api/v1/niveaux_nappes/chroniques_tr?code_bss=' + encodeURIComponent(bss) + '&date_debut_mesure=' + apres + '&fields=date_mesure,niveau_eau_ngf&size=20000&sort=asc');
-  if (!r.ok) return [];
-  const j = await r.json(), jours = new Map();
+  const j = await lireJSON('https://hubeau.eaufrance.fr/api/v1/niveaux_nappes/chroniques_tr?code_bss=' + encodeURIComponent(bss) + '&date_debut_mesure=' + apres + '&fields=date_mesure,niveau_eau_ngf&size=20000&sort=asc');
+  const jours = new Map();
   const auj = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Paris' });
   (j.data || []).forEach((d) => {
     if (d.niveau_eau_ngf == null || !d.date_mesure) return;
@@ -168,23 +183,21 @@ const SNAP = {"ss":{"clim":[["01-01",67.33,66.29,69.14],["01-02",67.42,66.26,69.
   render();
   let w = 0; new ResizeObserver(e => { const n = Math.round(e[0].contentRect.width); if (n !== w) { w = n; render(); } }).observe(document.getElementById('ch'));
 
-  // À l'ouverture : mesures de l'année en cours lues en direct sur Hub'Eau (les relevés intégrés servent de base et de secours)
+  // À l'ouverture : mesures de l'année en cours lues en direct sur Hub'Eau (les relevés intégrés, actualisés
+  // plusieurs fois par jour, servent de base et de secours). Les deux piézomètres sont interrogés en même temps.
   (async () => {
-    const year = new Date().toISOString().slice(0, 4), msgs = [];
-    for (const s of ST) {
+    const year = new Date().toISOString().slice(0, 4);
+    const msgs = await Promise.all(ST.map(async (s) => {
       try {
-        const r = await fetch(`https://hubeau.eaufrance.fr/api/v1/niveaux_nappes/chroniques?code_bss=${encodeURIComponent(s.bss)}&date_debut_mesure=${year}-01-01&size=20000`);
-        if (!r.ok) throw new Error(r.status);
-        const j = await r.json();
-        let n = 0;
-        (j.data || []).forEach(d => { if (d.niveau_nappe_eau != null) { data[s.k].niv.set(d.date_mesure.slice(0, 10), +d.niveau_nappe_eau); n++; } });
+        const j = await lireJSON(`https://hubeau.eaufrance.fr/api/v1/niveaux_nappes/chroniques?code_bss=${encodeURIComponent(s.bss)}&date_debut_mesure=${year}-01-01&fields=date_mesure,niveau_nappe_eau&size=20000`);
+        (j.data || []).forEach(d => { if (d.niveau_nappe_eau != null) data[s.k].niv.set(d.date_mesure.slice(0, 10), +d.niveau_nappe_eau); });
         try {
           const der = [...data[s.k].niv.keys()].sort().at(-1);
           (await moyennesTR(s.bss, der)).forEach(([k, v]) => { if (!data[s.k].niv.has(k)) data[s.k].niv.set(k, v); });
         } catch (e) {}
-        msgs.push(s.nom + ' à jour');
-      } catch (e) { msgs.push(s.nom + ' : données enregistrées (Hub\u2019Eau injoignable)'); }
-    }
+        return s.nom + ' à jour';
+      } catch (e) { return s.nom + ' : données enregistrées (Hub\u2019Eau injoignable)'; }
+    }));
     document.getElementById('maj').textContent = 'Mise à jour à l\u2019ouverture : ' + msgs.join(' · ') + '.';
     render();
   })();

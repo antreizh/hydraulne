@@ -309,12 +309,27 @@ window.dash = (() => {
 })();
 </script>
 <script>
+// Requête avec délai maximal et une seconde tentative : Hub'Eau et le serveur Météo-France laissent parfois
+// une requête sans réponse ou la coupent. Une erreur 4xx (requête refusée) n'est pas retentée.
+async function lireURL(url, delai = 20000, essai = 0) {
+  const ctl = new AbortController(), minuterie = setTimeout(() => ctl.abort(), delai);
+  try {
+    const r = await fetch(url, { signal: ctl.signal });
+    if (!r.ok) { const e = new Error('HTTP ' + r.status); e.status = r.status; throw e; }
+    return r;
+  } catch (e) {
+    if (essai || (e.status >= 400 && e.status < 500)) throw e;
+    await new Promise((ok) => setTimeout(ok, 1500));
+    return lireURL(url, delai, 1);
+  } finally { clearTimeout(minuterie); }
+}
+const lireJSON = (url) => lireURL(url).then((r) => r.json());
+
 // Moyenne journalière (heure de Paris) des mesures horaires Hub'Eau « temps réel », pour les jours complets
 // après `apres` et avant aujourd'hui (au moins 12 mesures) : comble le retard de la série journalière.
 async function moyennesTR(bss, apres) {
-  const r = await fetch('https://hubeau.eaufrance.fr/api/v1/niveaux_nappes/chroniques_tr?code_bss=' + encodeURIComponent(bss) + '&date_debut_mesure=' + apres + '&fields=date_mesure,niveau_eau_ngf&size=20000&sort=asc');
-  if (!r.ok) return [];
-  const j = await r.json(), jours = new Map();
+  const j = await lireJSON('https://hubeau.eaufrance.fr/api/v1/niveaux_nappes/chroniques_tr?code_bss=' + encodeURIComponent(bss) + '&date_debut_mesure=' + apres + '&fields=date_mesure,niveau_eau_ngf&size=20000&sort=asc');
+  const jours = new Map();
   const auj = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Paris' });
   (j.data || []).forEach((d) => {
     if (d.niveau_eau_ngf == null || !d.date_mesure) return;
@@ -325,37 +340,62 @@ async function moyennesTR(bss, apres) {
 }
 </script>
 <script>
+// À l'ouverture : niveau du Fell (Hub'Eau) et pluie de Saint-Goazec (Météo-France) lus en direct, en parallèle.
+// Les relevés intégrés, actualisés plusieurs fois par jour, restent affichés si une source ne répond pas.
 (async () => {
   const note = document.getElementById('maj');
   const today = new Date().toISOString().slice(0, 10), year = today.slice(0, 4);
   const merge = (old, add, key) => { const m = new Map(old.map((r) => [r[key], r])); add.forEach((r) => m.set(r[key], r)); return [...m.values()].sort((a, b) => (a[key] < b[key] ? -1 : 1)); };
-  const msgs = [];
-  try {
-    const r = await fetch('https://hubeau.eaufrance.fr/api/v1/niveaux_nappes/chroniques?code_bss=03113X0031/F&date_debut_mesure=' + year + '-01-01&size=20000');
-    if (!r.ok) throw new Error(r.status);
-    const j = await r.json();
-    const rows = (j.data || []).filter((d) => d.niveau_nappe_eau != null && d.date_mesure.startsWith(year)).map((d) => ({ date: d.date_mesure.slice(0, 10), niveau_m: +d.niveau_nappe_eau }));
-    // Série journalière publiée avec retard : jours manquants complétés par la moyenne des mesures horaires
+
+  const niveau = (async () => {
     try {
-      const der = [...dash.data('piezo').data.map((x) => x.date), ...rows.map((x) => x.date)].sort().at(-1);
-      rows.push(...(await moyennesTR('03113X0031/F', der)).map(([date, v]) => ({ date, niveau_m: v })));
-    } catch (e) {}
-    if (rows.length) { dash._set('piezo', merge(dash.data('piezo').data, rows, 'date')); msgs.push('niveau Hub\u2019Eau à jour'); }
-  } catch (e) { msgs.push('niveau : données enregistrées (Hub\u2019Eau injoignable)'); }
-  try {
-    const r = await fetch('https://meteofrance.s3.sbg.io.cloud.ovh.net/data/synchro_ftp/BASE/QUOT/Q_29_latest-2025-2026_RR-T-Vent.csv.gz');
-    if (!r.ok) throw new Error(r.status);
-    const txt = await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).text();
-    const rows = [], lines = txt.split('\n');
-    const head = lines[0].split(';').map((s) => s.trim()), iD = head.indexOf('AAAAMMJJ'), iR = head.indexOf('RR');
-    for (const l of lines) {
-      if (!l.startsWith('29249002;')) continue;
-      const c = l.split(';'), d = c[iD];
-      if (c[iR] !== '' && c[iR] != null && d.startsWith(year)) rows.push({ date: d.slice(0, 4) + '-' + d.slice(4, 6) + '-' + d.slice(6, 8), pluie_mm: +c[iR] });
-    }
-    if (rows.length) { dash._set('pluie', merge(dash.data('pluie').data, rows, 'date')); msgs.push('pluie Météo-France à jour'); }
-  } catch (e) { msgs.push('pluie : données enregistrées (fichier Météo-France injoignable)'); }
-  note.textContent = 'Mise à jour à l\u2019ouverture : ' + msgs.join(' · ') + '.';
+      const j = await lireJSON('https://hubeau.eaufrance.fr/api/v1/niveaux_nappes/chroniques?code_bss=03113X0031/F&date_debut_mesure=' + year + '-01-01&fields=date_mesure,niveau_nappe_eau&size=20000');
+      const rows = (j.data || []).filter((d) => d.niveau_nappe_eau != null && d.date_mesure.startsWith(year)).map((d) => ({ date: d.date_mesure.slice(0, 10), niveau_m: +d.niveau_nappe_eau }));
+      // Série journalière publiée avec retard : jours manquants complétés par la moyenne des mesures horaires
+      try {
+        const der = [...dash.data('piezo').data.map((x) => x.date), ...rows.map((x) => x.date)].sort().at(-1);
+        rows.push(...(await moyennesTR('03113X0031/F', der)).map(([date, v]) => ({ date, niveau_m: v })));
+      } catch (e) {}
+      if (rows.length) dash._set('piezo', merge(dash.data('piezo').data, rows, 'date'));
+      return 'niveau Hub\u2019Eau à jour';
+    } catch (e) { return 'niveau : données enregistrées (Hub\u2019Eau injoignable)'; }
+  })();
+
+  // Pluie : le fichier départemental est lu en flux, seules les lignes du poste de Saint-Goazec sont gardées
+  // et la lecture s'arrête une fois son bloc passé. Résultat gardé 30 min (ouvertures suivantes immédiates).
+  const pluie = (async () => {
+    const POSTE = '29249002', CLE = 'hydraulne-mf-' + POSTE;
+    const lu = (() => { try { return JSON.parse(localStorage.getItem(CLE)); } catch (e) { return null; } })();
+    let rows = lu && Date.now() - lu.at < 30 * 60e3 && Array.isArray(lu.rows) ? lu.rows : null;
+    try {
+      if (!rows) {
+        const r = await lireURL('https://meteofrance.s3.sbg.io.cloud.ovh.net/data/synchro_ftp/BASE/QUOT/Q_29_latest-2025-2026_RR-T-Vent.csv.gz', 60000);
+        const lecteur = r.body.pipeThrough(new DecompressionStream('gzip')).pipeThrough(new TextDecoderStream()).getReader();
+        let tete = null, iD, iR, reste = '', apres = 0, fini = false;
+        rows = [];
+        while (!fini) {
+          const { value, done } = await lecteur.read();
+          const lignes = (reste + (done ? '\n' : value)).split('\n');
+          reste = lignes.pop();
+          for (const l of lignes) {
+            if (!tete) { tete = l.split(';').map((s) => s.trim()); iD = tete.indexOf('AAAAMMJJ'); iR = tete.indexOf('RR'); continue; }
+            if (l.startsWith(POSTE + ';')) {
+              const c = l.split(';'), d = c[iD];
+              if (c[iR] !== '' && c[iR] != null) rows.push({ date: d.slice(0, 4) + '-' + d.slice(4, 6) + '-' + d.slice(6, 8), pluie_mm: +c[iR] });
+              apres = 0;
+            } else if (rows.length && ++apres > 3000) { lecteur.cancel().catch(() => {}); fini = true; break; }
+          }
+          if (done) fini = true;
+        }
+        try { localStorage.setItem(CLE, JSON.stringify({ at: Date.now(), rows })); } catch (e) {}
+      }
+      rows = rows.filter((x) => x.date.startsWith(year));
+      if (rows.length) dash._set('pluie', merge(dash.data('pluie').data, rows, 'date'));
+      return 'pluie Météo-France à jour';
+    } catch (e) { return 'pluie : données enregistrées (fichier Météo-France injoignable)'; }
+  })();
+
+  note.textContent = 'Mise à jour à l\u2019ouverture : ' + (await Promise.all([niveau, pluie])).join(' · ') + '.';
 })();
 </script>
 
