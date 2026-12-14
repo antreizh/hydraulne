@@ -625,7 +625,8 @@
       apres: function () { return blocHauteurs(12.5); } },
     nappe: { titre: "Nappe · Saint-Ségal",
       texte: "Dernier niveau journalier de la nappe, comparé aux mêmes dates (± 10 jours) des années précédentes (depuis 2004). Le pourcentage est la part des années où le niveau était plus bas.",
-      lignes: function () { return lignesRang(CLASSES); } }
+      lignes: function () { return lignesRang(CLASSES); },
+      apres: function () { return '<p class="mwh-ov-mention">Échelle indicative et non officielle de situation et criticité du niveau de la nappe</p>'; } }
   };
   var ouvert = null;   // { ov, btn }
   function fermer() {
