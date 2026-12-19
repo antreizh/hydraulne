@@ -71,7 +71,7 @@
       <li><b>Vidéo</b> : cochez « Créer une vidéo MP4 du rejeu », puis « Créer la vidéo ». Le rejeu de la période est enregistré image par image (30 images par seconde, à la vitesse choisie) puis proposé au téléchargement. Navigateurs : Chrome, Edge, Safari ou Firefox récents, de préférence sur ordinateur (avec Firefox, la vidéo peut être enregistrée en temps réel, au format WebM).</li>
       <li><b>Centre</b> : hauteur, sens et coefficient de la marée à l'instant rejoué (coefficient archivé avec chaque mesure ; il n'existe qu'à partir du 5 novembre 2026, le SHOM ne publiant pas ses prédictions passées).</li>
       <li><b>1<sup>er</sup> cercle</b> : hauteur d'eau à Guily Glaz sur les 24 heures qui précèdent l'instant rejoué ; plus l'aire bleue s'éloigne du centre, plus l'eau est haute. Points : pleines (pleins) et basses mers (creux).</li>
-      <li><b>Cercles suivants, par paires</b> : vent de Saint-Ségal, de Lanvéoc puis de la pointe Saint-Mathieu. Pour chaque station, une barre par heure (vent moyen, rafale en trait), puis une flèche qui pointe vers où souffle le vent (nord en haut) ; un petit rond signale un vent calme.</li>
+      <li><b>Cercles suivants, par paires</b> : vent de Saint-Ségal, de Lanvéoc puis de la pointe Saint-Mathieu. Pour chaque station, une barre par heure (vent moyen, rafale en trait ; barre et trait chacun à la couleur de sa vitesse), puis une flèche qui pointe vers où souffle le vent (nord en haut) ; un petit rond signale un vent calme.</li>
       <li><b>Avant-dernier cercle</b> : pression au niveau de la mer à Lanvéoc, sur une échelle fixe de 975 hPa (côté centre) à 1040 hPa (côté bord) ; la zone entre le cercle en pointillé de 1015 hPa et la courbe est en dégradé : presque transparente près de 1015, de plus en plus orange en allant vers 1040 hPa, de plus en plus bleu foncé en allant vers 975 hPa. L'échelle est rappelée sous le cadran. La ligne de lecture donne la pression et son évolution sur 3 heures (archivée depuis le 29 septembre 2026, moyenne par heure).</li>
       <li><b>Dernier cercle</b> : jour (jaune) et nuit (sombre), selon le lever et le coucher réels du soleil à Saint-Ségal (petit trait à chaque limite) ; leurs heures et leur variation par rapport à la veille (mn / J-1) sont indiquées sous le cadran.</li>
       <li>0 h en haut, sens des aiguilles d'une montre, heure de Paris ; le trait orange marque l'instant rejoué ; les tracés pâlissent avec l'ancienneté.</li>
@@ -579,7 +579,7 @@
         var a = ang(new Date(v.t - H / 2)), da = Math.PI / 24 * 0.72, col = css(COUL[classe(v.nd)]);
         var g = el("g", { opacity: (1 - 0.4 * age(v.t)).toFixed(2) });
         el("path", { d: secteur(a - da, a + da, rb, Math.max(rb + 1.5, rv(v.nd))), fill: col }, g);
-        el("path", { d: "M" + xy(a - da, rv(v.raf)) + " A" + rv(v.raf) + "," + rv(v.raf) + " 0 0 1 " + xy(a + da, rv(v.raf)), fill: "none", stroke: col, "stroke-width": 1.8 }, g);
+        el("path", { d: "M" + xy(a - da, rv(v.raf)) + " A" + rv(v.raf) + "," + rv(v.raf) + " 0 0 1 " + xy(a + da, rv(v.raf)), fill: "none", stroke: css(COUL[classe(v.raf)]), "stroke-width": 1.8 }, g);   // rafale : couleur de sa propre classe (19/12/2026)
         var c = xy(a, ra);
         if (v.nd < 0.5 || v.dd == null) { el("circle", { cx: c[0], cy: c[1], r: 2.4, fill: "none", stroke: muted, "stroke-width": 1.2 }, g); return; }
         var L = 11, b = (v.dd + 180) * Math.PI / 180, ux = Math.sin(b), uy = -Math.cos(b), px = -uy, py = ux, x2 = c[0] + ux * L / 2, y2 = c[1] + uy * L / 2;
