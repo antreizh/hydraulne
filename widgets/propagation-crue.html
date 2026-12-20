@@ -77,6 +77,7 @@
 #mpc-widget .mpc-title{font:700 20px/1.2 system-ui,sans-serif;color:var(--navy)}
 #mpc-widget .mpc-sub{color:var(--muted);font-size:13px}
 #mpc-widget .mpc-updated{color:var(--muted);font-size:12px;margin-top:2px}
+#mpc-widget .mpc-updated.mpc-differe{font-style:italic;color:#7a5a00}
 #mpc-widget .mpc-hero{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:10px}
 #mpc-widget .mpc-tile{background:#fff;border:1px solid var(--rule);border-radius:14px;padding:9px 10px;min-width:0}
 #mpc-widget .mpc-k{font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
@@ -287,7 +288,13 @@
     $("mpc-imp").textContent = imp.lbl;
     $("mpc-imp-tile").style.borderLeftColor = imp.col;
     $("mpc-imp-s").textContent = suiv ? "prochain seuil : " + num(suiv.h, 2) + " m (" + signe(Math.round((suiv.h - hMax) * 100), 0) + " cm)" : "au-delà des crues récentes";
-    $("mpc-updated").textContent = "Prévision calculée à partir des mesures de " + hm(M.t0) + " · actualisation toutes les 10 min";
+    var up = $("mpc-updated");
+    up.classList.toggle("mpc-differe", !!source && source.type !== "direct");
+    if (source && source.type === "instantane")
+      up.textContent = "Relevés de l'appli (mesures jusqu'à " + hm(M.t0) + ") · lecture des mesures en direct…";
+    else if (source && source.type === "differe")
+      up.textContent = "Hub'Eau ne répond pas : prévision calculée sur les relevés de l'appli (mesures jusqu'à " + hm(M.t0) + "). Nouvel essai dans 10 min.";
+    else up.textContent = "Prévision calculée à partir des mesures de " + hm(M.t0) + " · actualisation toutes les 10 min";
     var manque = ST.filter(function (s) { return !M.dispo[s.k]; }).map(function (s) { return s.nom; });
     var al = $("mpc-alerte");
     if (manque.length) { al.hidden = false; al.textContent = "Mesures indisponibles ou en retard : " + manque.join(", ") + ". Prévision fiable sur " + M.fiable + " h seulement."; }
@@ -506,17 +513,53 @@
   window.addEventListener("resize", function () {
     clearTimeout(minuteur); minuteur = setTimeout(function () { if ($("mpc-widget").clientWidth !== largeur) dessiner(); }, 200);
   });
+  /* Instantané publié par l'appli toutes les heures (workflow « Instantané Aulne », data/aulne/propagation.json, depuis le
+     20/12/2026) : affiché dès l'ouverture, car Hub'Eau peut mettre plus de 20 s à répondre (10 requêtes, surtout le matin).
+     Les mesures lues en direct le remplacent dès qu'elles arrivent ; une série que Hub'Eau ne rend pas reste celle de
+     l'instantané. Une prévision n'est jamais remplacée par une prévision calculée sur des mesures plus anciennes. */
+  var URL_INSTANTANE = "https://appli.antreizh.fr/data/aulne/propagation.json";
+  var source = null, tAffiche = 0;                       // source : { type: "instantane" | "direct" | "differe", maj }
+  function serieInstantane(s) {                          // { t0, p: [[minutes, valeur]] } (mm ou l/s) -> [{ t, v }] (m ou m³/s)
+    return s && s.p ? s.p.map(function (p) { return { t: s.t0 + p[0] * 60000, v: p[1] / 1000 }; }) : [];
+  }
+  function depuisInstantane(j) {
+    if (!j || !j.stations) return null;
+    var D = {};
+    ST.forEach(function (s) { var x = j.stations[s.code] || {}; D[s.k] = { Q: serieInstantane(x.Q), H: serieInstantane(x.H) }; });
+    return D;
+  }
+  function afficher(D, src) {
+    var M = prevoir(D);
+    if (!M || M.t0 < tAffiche) return false;
+    tAffiche = M.t0; source = src; dernier = [D, M]; dessiner();
+    return true;
+  }
   function actualiser() {
+    // 1) instantané de l'appli : affichage immédiat
+    var inst = fetch(URL_INSTANTANE, { cache: "no-cache" }).then(function (r) { return r.ok ? r.json() : null; })
+      .catch(function () { return null; }).then(function (j) {
+        var D = depuisInstantane(j);
+        if (D && !(source && source.type === "direct")) { try { afficher(D, { type: "instantane", maj: j.maj }); } catch (e) {} }
+        return D ? { D: D, maj: j.maj } : null;
+      });
+    // 2) mesures en direct (Hub'Eau)
     var D = {}, attentes = [];
     ST.forEach(function (s) {
       D[s.k] = { Q: [], H: [] };
       attentes.push(charger(s.code, "Q").then(function (r) { D[s.k].Q = r; }));
       attentes.push(charger(s.code, "H").then(function (r) { D[s.k].H = r; }));
     });
-    Promise.all(attentes).then(function () {
-      var M = prevoir(D);
-      if (!M) { $("mpc-updated").textContent = "Mesures de Châteaulin indisponibles pour le moment (Hub'Eau). Nouvel essai dans 10 min."; return; }
-      dernier = [D, M]; dessiner();
+    Promise.all([Promise.all(attentes), inst]).then(function (r) {
+      var I = r[1], direct = D.chateaulin.H.length > 0;
+      if (I) ST.forEach(function (s) {                    // série absente en direct : celle de l'instantané
+        if (!D[s.k].Q.length) D[s.k].Q = I.D[s.k].Q;
+        if (!D[s.k].H.length) D[s.k].H = I.D[s.k].H;
+      });
+      if (!afficher(D, direct ? { type: "direct" } : { type: "differe", maj: I && I.maj }) && !dernier) {
+        $("mpc-updated").textContent = "Mesures de Châteaulin indisponibles pour le moment (Hub'Eau). Nouvel essai dans 10 min.";
+        return;
+      }
+      if (!direct && source) { source = { type: "differe", maj: I && I.maj }; dessiner(); }
     });
   }
   actualiser();

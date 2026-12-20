@@ -22,6 +22,14 @@ rubrique « Nappe » du mini-widget, dans data/nappe/saint-segal.json :
 
 Depuis le 28/11/2026 aussi, la réponse VigiEau pour Châteaulin (ligne « Situation eau » du mini-widget et carte du widget
 Hydro), telle quelle, dans data/vigieau/chateaulin.json : { "maj", "url", "zones": [réponse de l'API] }.
+
+Depuis le 20/12/2026, les mesures des 5 stations du widget « Propagation hauteur d'eau de l'Aulne »
+(widgets/propagation-crue.html), dans data/aulne/propagation.json : le widget les affiche dès l'ouverture, puis les
+remplace par les mesures lues en direct.
+  maj      : heure du passage (ISO)
+  stations : { code station : { "H": série, "Q": série } } ; série = { "t0": ms epoch, "p": [[minutes depuis t0, valeur]] },
+             hauteur en mm, débit en l/s, 3 derniers jours, un point toutes les 15 min au plus (5 min pour la hauteur de
+             Châteaulin, tracée sur le graphique). Une série que Hub'Eau ne rend pas est reprise du fichier précédent.
 """
 import datetime as dt
 import json
@@ -40,6 +48,9 @@ BSS = "03103X0047/PZ"
 SORTIE_NAPPE = os.path.join(RACINE, "data", "nappe", "saint-segal.json")
 URL_VIGIEAU = "https://api.vigieau.gouv.fr/api/zones?lon=-4.0903&lat=48.1966&commune=29026&profil=particulier"
 SORTIE_VIGIEAU = os.path.join(RACINE, "data", "vigieau", "chateaulin.json")
+SORTIE_PROPAGATION = os.path.join(RACINE, "data", "aulne", "propagation.json")
+# stations du widget « Propagation hauteur d'eau de l'Aulne », de l'amont vers l'aval
+STATIONS_PROPAGATION = ["J360181001", "J363181003", "J381181001", "J382181001", "J382182001"]
 
 
 def lire(url, essais=3):
@@ -195,7 +206,55 @@ def main():
     print(f"Aulne : {SORTIE} écrit ({os.path.getsize(SORTIE) // 1024} Ko)")
 
 
+def propagation():
+    """Instantané des 5 stations du widget « Propagation hauteur d'eau de l'Aulne » (3 derniers jours, H et Q)."""
+    ancien = {}
+    if os.path.exists(SORTIE_PROPAGATION):
+        with open(SORTIE_PROPAGATION, encoding="utf-8") as f:
+            ancien = json.load(f)
+    depuis = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=3)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    stations = {}
+    for code in STATIONS_PROPAGATION:
+        stations[code] = {}
+        for g in ("H", "Q"):
+            print(f"propagation {code} {g} …")
+            d = lire(f"{BASE}observations_tr?code_entite={code}&grandeur_hydro={g}&date_debut_obs={depuis}"
+                     "&size=5000&sort=asc&format=json&fields=date_obs,resultat_obs")
+            pts = sorted((int(dt.datetime.fromisoformat(r["date_obs"].replace("Z", "+00:00")).timestamp() * 1000), r["resultat_obs"])
+                         for r in (d or []) if r.get("resultat_obs") is not None and r.get("date_obs"))
+            pas = 5 if (code == STATION and g == "H") else 15          # minutes : allège le fichier
+            garde, dernier = [], None
+            for t, v in pts:
+                if dernier is None or t - dernier >= pas * 60000:
+                    garde.append((t, v)); dernier = t
+            if pts and garde[-1] != pts[-1]:
+                garde.append(pts[-1])                                   # toujours la dernière mesure
+            if garde:
+                t0 = garde[0][0]
+                stations[code][g] = {"t0": t0, "p": [[round((t - t0) / 60000), v] for t, v in garde]}
+            else:
+                prec = ((ancien.get("stations") or {}).get(code) or {}).get(g)
+                print(f"::warning::Propagation : {code} {g} indisponible sur Hub'Eau, reprise de l'instantané précédent")
+                if prec:
+                    stations[code][g] = prec
+    if not (stations.get(STATION) or {}).get("H"):
+        print("::warning::Propagation : pas de hauteur à Châteaulin, instantané inchangé")
+        return
+    if ancien.get("stations") == stations:
+        print("Propagation : rien de nouveau")
+        return
+    os.makedirs(os.path.dirname(SORTIE_PROPAGATION), exist_ok=True)
+    with open(SORTIE_PROPAGATION, "w", encoding="utf-8") as f:
+        json.dump({"maj": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "stations": stations},
+                  f, separators=(",", ":"))
+    print(f"Propagation : {SORTIE_PROPAGATION} écrit ({os.path.getsize(SORTIE_PROPAGATION) // 1024} Ko)")
+
+
 if __name__ == "__main__":
     main()
     nappe()
     vigieau()
+    try:
+        propagation()
+    except Exception as e:                     # ne bloque jamais les autres instantanés
+        print(f"::warning::Propagation : {e}")
