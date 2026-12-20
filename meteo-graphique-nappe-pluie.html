@@ -9,11 +9,11 @@
 --cds-shadow-popover:0 4px 14px rgba(20,40,48,.12);--cds-radius:10px;--cds-gap-xs:4px;--cds-gap-sm:8px;--cds-gap-md:12px;--cds-gap-lg:24px;--cds-pad-xs:4px;--cds-pad-sm:8px;--cds-pad-lg:18px;
 --cds-font-size-caption:12px;--cds-font-size-body:14px;--cds-font-size-heading:16px;--cds-font-size-title:30px;--cds-font-weight-medium:600;--cds-dur-slow:.4s;
 --font-anthropic-sans:"Public Sans",system-ui,-apple-system,"Segoe UI",sans-serif;--font-anthropic-serif:"Fraunces",Georgia,serif;
---s1:#2a78d6;--s3:#1baf7a;color-scheme:light}
+--s1:#2a78d6;--s3:#1baf7a;--an2027:#d62f2f;color-scheme:light}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--color-fg:#e3ecef;--color-fg-muted:#97a8ae;--color-bg:#0f1a1e;--color-panel:#16252b;--color-border-line:#2c3f46;--color-bad:#ee8a80;
---cds-chart-grid:#243840;--cds-chart-axis:#3a4f57;--cds-chart-muted:#7d8e94;--cds-chart-reference:#5b6f76;--cds-surface-popover:#1d2f36;--cds-border:#2c3f46;--cds-text-secondary:#97a8ae;--cds-shadow-popover:0 4px 14px rgba(0,0,0,.4);--s1:#5aa2f0;--s3:#2fc890;color-scheme:dark}}
+--cds-chart-grid:#243840;--cds-chart-axis:#3a4f57;--cds-chart-muted:#7d8e94;--cds-chart-reference:#5b6f76;--cds-surface-popover:#1d2f36;--cds-border:#2c3f46;--cds-text-secondary:#97a8ae;--cds-shadow-popover:0 4px 14px rgba(0,0,0,.4);--s1:#5aa2f0;--s3:#2fc890;--an2027:#f2706a;color-scheme:dark}}
 :root[data-theme="dark"]{--color-fg:#e3ecef;--color-fg-muted:#97a8ae;--color-bg:#0f1a1e;--color-panel:#16252b;--color-border-line:#2c3f46;--color-bad:#ee8a80;
---cds-chart-grid:#243840;--cds-chart-axis:#3a4f57;--cds-chart-muted:#7d8e94;--cds-chart-reference:#5b6f76;--cds-surface-popover:#1d2f36;--cds-border:#2c3f46;--cds-text-secondary:#97a8ae;--cds-shadow-popover:0 4px 14px rgba(0,0,0,.4);--s1:#5aa2f0;--s3:#2fc890;color-scheme:dark}
+--cds-chart-grid:#243840;--cds-chart-axis:#3a4f57;--cds-chart-muted:#7d8e94;--cds-chart-reference:#5b6f76;--cds-surface-popover:#1d2f36;--cds-border:#2c3f46;--cds-text-secondary:#97a8ae;--cds-shadow-popover:0 4px 14px rgba(0,0,0,.4);--s1:#5aa2f0;--s3:#2fc890;--an2027:#f2706a;color-scheme:dark}
 *{box-sizing:border-box}
 body{margin:0;background:var(--color-bg);color:var(--color-fg);font:14px/1.5 var(--font-anthropic-sans);padding-block:16px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 #dash-root .dash-skeleton{color:transparent;background:var(--cds-chart-grid);border-radius:6px;min-width:4em}
@@ -66,14 +66,14 @@ body{margin:0;background:var(--color-bg);color:var(--color-fg);font:14px/1.5 var
 <div class="ns-wrap">
 
   <section class="ns-card" id="graphique">
-    <h2>Niveau de la nappe et pluie journalière, 2026</h2>
+    <h2 id="ns-titre">Niveau de la nappe et pluie journalière, 2026</h2>
     <p class="ns-last" id="ns-last">Dernières données : —</p>
     <p class="ns-note">Piézomètre de Kergadalen (BSS000XCLK) comparé à son historique 2015-2025 ; pluie de la station Météo-France de Saint-Ségal (29263002).</p>
     <p class="ns-note ns-alt">La hauteur de la nappe est donnée en altitude : m NGF, mètres au-dessus du niveau moyen de la mer (Nivellement général de la France). Le sol au piézomètre est à environ 70 m NGF.</p>
     <h3 class="ns-sub-title">Evolution de la nappe</h3>
     <div class="ns-chart" id="ch-niveau" data-source="piezo clim"></div>
-    <div class="ns-legend">
-      <span><i class="ns-sw" id="sw-niv"></i>Niveau 2026 (m NGF)</span>
+    <div class="ns-legend" id="ns-leg-niv">
+      <span class="ns-an"><i class="ns-sw" id="sw-niv"></i>Niveau 2026 (m NGF)</span>
       <span><i class="ns-sw" style="height:0;border-top:2px dashed var(--color-fg-muted);border-radius:0"></i>Moyenne 2015-2025</span>
       <span><i class="ns-sw" style="background:var(--cds-chart-muted);opacity:.35"></i>Min – max 2015-2025</span>
     </div>
@@ -126,9 +126,9 @@ window.dash = (() => {
   const dLong = (s) => { const d = new Date(s + 'T12:00:00Z'); return d.getUTCDate() + ' ' + moisLong[d.getUTCMonth()].toLowerCase(); };
   const pd = (s) => new Date(s + 'T00:00:00Z');
   const set = (id, t) => { const el = document.getElementById(id); el.textContent = t; el.classList.remove('dash-skeleton'); };
-  document.getElementById('sw-niv').style.background = dash.colors[0];
   document.getElementById('sw-pl').style.background = dash.colors[2];
 
+  const TITRE_1 = 'Niveau de la nappe et pluie journalière', TITRE_MULTI = 'Niveau de la nappe en {A}, pluie journalière {Y}', PERIODE_REF = '2015-2025';
   const fail = (el) => { el.innerHTML = '<div class="ns-fail"><i></i>Données indisponibles</div>'; };
 
   function kpis() {
@@ -159,10 +159,32 @@ window.dash = (() => {
   }
 
   let tipN, tipP;
+  // Années affichées : chaque année depuis AN0, superposées sur l'axe janvier → décembre de la dernière
+  // année ; 2026 en bleu, 2027 en rouge (demande du 20/12/2026). Une seule année : axe du 1er janvier à la
+  // dernière donnée, comme avant.
+  const AN0 = 2026;
+  const COUL_AN = { 2026: 'var(--s1)', 2027: 'var(--an2027)' };
+  const coulAn = (a) => COUL_AN[a] || 'var(--cds-chart-muted)';
+  const bissextile = (a) => (a % 4 === 0 && a % 100 !== 0) || a % 400 === 0;
+  function anneeAffichee(piezo, pluie) {
+    const last = d3.max([piezo.length ? piezo[piezo.length - 1].date : AN0 + '-01-01', pluie.length ? pluie[pluie.length - 1].date : AN0 + '-01-01']);
+    return { last, Y: +last.slice(0, 4) };
+  }
   function domainX(piezo, pluie) {
-    const last = d3.max([piezo.length ? piezo[piezo.length - 1].date : '2026-01-01', pluie.length ? pluie[pluie.length - 1].date : '2026-01-01']);
-    const y = last.slice(0, 4);
-    return [pd(y + '-01-01'), d3.utcDay.offset(pd(last), 1)];
+    const { last, Y } = anneeAffichee(piezo, pluie);
+    if (piezo.some((r) => +r.date.slice(0, 4) < Y && +r.date.slice(0, 4) >= AN0)) return [pd(Y + '-01-01'), pd((Y + 1) + '-01-01')];
+    return [pd(Y + '-01-01'), d3.utcDay.offset(pd(last), 1)];
+  }
+  // Niveaux regroupés par année, placés sur l'année affichée Y (le 29 février est omis si Y n'est pas bissextile)
+  function seriesAnnees(piezo, Y) {
+    const par = new Map();
+    piezo.forEach((r) => {
+      const an = +r.date.slice(0, 4), md = r.date.slice(5);
+      if (an < AN0 || an > Y || (md === '02-29' && !bissextile(Y))) return;
+      if (!par.has(an)) par.set(an, []);
+      par.get(an).push({ d: pd(Y + '-' + md), s: r.date, md, v: +r.niveau_m });
+    });
+    return [...par].sort((p, q) => p[0] - q[0]).map(([an, rows]) => ({ an, rows, parJour: new Map(rows.map((r) => [r.md, r])) }));
   }
   const M = { l: 0, r: 12, t: 10, b: 26 };
 
@@ -187,15 +209,28 @@ window.dash = (() => {
     if (a.status !== 'ok' || c.status !== 'ok') { host.innerHTML = ''; host.classList.add('dash-skeleton'); return; }
     host.classList.remove('dash-skeleton');
     const cl = new Map(c.data.map((r) => [r.jour, r]));
-    const rows = a.data.map((r) => ({ d: pd(r.date), s: r.date, v: +r.niveau_m, c: cl.get(r.date.slice(5)) }));
-    const x0 = domainX(a.data, p.status === 'ok' ? p.data : []);
+    const pl = p.status === 'ok' ? p.data : [];
+    const { Y } = anneeAffichee(a.data, pl);
+    const ans = seriesAnnees(a.data, Y), cour = ans.find((s) => s.an === Y);
+    const multi = ans.length > 1 || (ans.length === 1 && ans[0].an !== Y);
+    const x0 = domainX(a.data, pl);
     const env = d3.utcDays(x0[0], x0[1]).map((d) => ({ d, c: cl.get(d.toISOString().slice(5, 10)) })).filter((e) => e.c);
+    const tousV = ans.flatMap((s) => s.rows.map((r) => r.v));
+    // titre et légende selon les années affichées
+    document.getElementById('ns-titre').textContent = multi ? TITRE_MULTI.replace('{A}', ans.map((s) => s.an).join(' et ')).replace('{Y}', Y) : TITRE_1 + ', ' + Y;
+    const leg = document.getElementById('ns-leg-niv');
+    leg.querySelectorAll('.ns-an').forEach((e) => e.remove());
+    [...(ans.length ? ans : [{ an: Y }])].reverse().forEach((s) => {
+      const sp = document.createElement('span'); sp.className = 'ns-an';
+      const i = document.createElement('i'); i.className = 'ns-sw'; i.style.background = coulAn(s.an);
+      sp.append(i, 'Niveau ' + s.an + ' (m NGF)'); leg.prepend(sp);
+    });
     const W = host.clientWidth || 600, H = 280;
     host.innerHTML = '';
     const svg = d3.select(host).append('svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`).attr('role', 'img')
-      .attr('aria-label', 'Niveau de la nappe en 2026 comparé à la moyenne et à l’enveloppe min-max 2015-2025');
-    const lo = Math.floor(d3.min([...rows.map((r) => r.v), ...env.map((e) => e.c.min_m)]) * 2) / 2;
-    const hi = Math.ceil(d3.max([...rows.map((r) => r.v), ...env.map((e) => e.c.max_m)]) * 2) / 2;
+      .attr('aria-label', 'Niveau de la nappe en ' + ans.map((s) => s.an).join(' et ') + ' comparé à la moyenne et à l’enveloppe min-max ' + PERIODE_REF);
+    const lo = Math.floor(d3.min([...tousV, ...env.map((e) => e.c.min_m)]) * 2) / 2;
+    const hi = Math.ceil(d3.max([...tousV, ...env.map((e) => e.c.max_m)]) * 2) / 2;
     const y = d3.scaleLinear([lo, hi], [H - M.b, M.t]);
     const yt = y.ticks(6);
     const ml = leftMargin(svg, [...yt.map((t) => fr(t, 0) + ' m'), '000 mm']);
@@ -207,28 +242,43 @@ window.dash = (() => {
       .style('fill', 'var(--cds-chart-muted)').style('opacity', .3);
     svg.append('path').datum(env).attr('d', d3.line().x((e) => x(e.d)).y((e) => y(e.c.moyenne_m)))
       .style('fill', 'none').style('stroke', 'var(--color-fg-muted)').style('stroke-width', 1.5).style('stroke-dasharray', '5 4');
-    svg.append('path').datum(rows).attr('d', d3.line().x((r) => x(r.d)).y((r) => y(r.v)))
-      .style('fill', 'none').style('stroke', dash.colors[0]).style('stroke-width', 2).style('stroke-linejoin', 'round').style('stroke-linecap', 'round');
-    const lastR = rows[rows.length - 1];
-    svg.append('circle').attr('cx', x(lastR.d)).attr('cy', y(lastR.v)).attr('r', 4).style('fill', dash.colors[0]).style('stroke', 'var(--color-panel)').style('stroke-width', 2);
+    // années passées d'abord, année en cours par-dessus ; fin de chaque courbe marquée d'un point
+    ans.forEach((s) => {
+      if (!s.rows.length) return;
+      svg.append('path').datum(s.rows).attr('d', d3.line().x((r) => x(r.d)).y((r) => y(r.v)))
+        .style('fill', 'none').style('stroke', coulAn(s.an)).style('stroke-width', 2).style('stroke-linejoin', 'round').style('stroke-linecap', 'round');
+      const lastR = s.rows[s.rows.length - 1];
+      if (s.an === Y || !multi || lastR.md < '12-31')
+        svg.append('circle').attr('cx', x(lastR.d)).attr('cy', y(lastR.v)).attr('r', 4).style('fill', coulAn(s.an)).style('stroke', 'var(--color-panel)').style('stroke-width', 2);
+    });
     axisX(svg.append('g'), x, H - M.b, W);
-    const dot = svg.append('circle').attr('r', 4).style('fill', dash.colors[0]).style('stroke', 'var(--color-panel)').style('stroke-width', 2).style('display', 'none');
     const rule = svg.append('line').attr('y1', M.t).attr('y2', H - M.b).style('stroke', 'var(--cds-chart-reference)').style('display', 'none');
+    const dots = ans.map((s) => svg.append('circle').attr('r', 4).style('fill', coulAn(s.an)).style('stroke', 'var(--color-panel)').style('stroke-width', 2).style('display', 'none'));
     tipN = d3.select(host).append('div').attr('class', 'ns-tip').style('display', 'none');
-    const bis = d3.bisector((r) => r.d).center;
+    const jours = d3.utcDays(x0[0], x0[1]);
+    const bis = d3.bisector((d) => d).center;
     svg.append('rect').attr('x', ml).attr('y', M.t).attr('width', W - M.r - ml).attr('height', H - M.t - M.b).style('fill', 'transparent')
       .on('pointermove', (ev) => {
-        const [mx] = d3.pointer(ev); const r = rows[bis(rows, x.invert(mx))]; if (!r) return;
-        dot.style('display', null).attr('cx', x(r.d)).attr('cy', y(r.v));
-        rule.style('display', null).attr('x1', x(r.d)).attr('x2', x(r.d));
+        const [mx] = d3.pointer(ev); const d = jours[bis(jours, x.invert(mx))]; if (!d) return;
+        const md = d.toISOString().slice(5, 10), c0 = cl.get(md);
+        const vals = ans.map((s) => s.parJour.get(md));
+        if (!vals.some(Boolean) && !c0) return;
+        rule.style('display', null).attr('x1', x(d)).attr('x2', x(d));
+        vals.forEach((r, i) => { if (r) dots[i].style('display', null).attr('cx', x(r.d)).attr('cy', y(r.v)); else dots[i].style('display', 'none'); });
         tipN.style('display', null).html('');
-        tipN.append('div').attr('class', 'd').text(dLong(r.s) + ' ' + r.s.slice(0, 4));
-        tipN.append('div').text('Niveau : ' + fr(r.v, 2) + ' m');
-        if (r.c) { tipN.append('div').text('Moyenne : ' + fr(r.c.moyenne_m, 2) + ' m'); tipN.append('div').text('Min – max : ' + fr(r.c.min_m, 2) + ' – ' + fr(r.c.max_m, 2) + ' m'); }
-        const tw = tipN.node().offsetWidth, px = x(r.d) / W * host.clientWidth;
-        tipN.style('left', Math.max(0, Math.min(host.clientWidth - tw, px + 12)) + 'px').style('top', Math.max(0, y(r.v) / H * host.clientHeight - 70) + 'px');
+        tipN.append('div').attr('class', 'd').text(multi ? dLong(Y + '-' + md) : dLong(Y + '-' + md) + ' ' + Y);
+        [...ans.keys()].reverse().forEach((i) => {
+          const r = vals[i]; if (!r) return;
+          const ln = tipN.append('div');
+          ln.append('i').attr('class', 'ns-sw').style('background', coulAn(ans[i].an)).style('width', '8px').style('height', '8px').style('margin-right', '5px');
+          ln.append('span').text((multi ? ans[i].an + ' : ' : 'Niveau : ') + fr(r.v, 2) + ' m');
+        });
+        if (c0) { tipN.append('div').text('Moyenne : ' + fr(c0.moyenne_m, 2) + ' m'); tipN.append('div').text('Min – max : ' + fr(c0.min_m, 2) + ' – ' + fr(c0.max_m, 2) + ' m'); }
+        const ref = vals.filter(Boolean).at(-1), yv = ref ? y(ref.v) : y(c0.moyenne_m);
+        const tw = tipN.node().offsetWidth, px = x(d) / W * host.clientWidth;
+        tipN.style('left', Math.max(0, Math.min(host.clientWidth - tw, px + 12)) + 'px').style('top', Math.max(0, yv / H * host.clientHeight - 70) + 'px');
       })
-      .on('pointerleave', () => { dot.style('display', 'none'); rule.style('display', 'none'); tipN.style('display', 'none'); });
+      .on('pointerleave', () => { dots.forEach((o) => o.style('display', 'none')); rule.style('display', 'none'); tipN.style('display', 'none'); });
     host.dataset.ml = ml;
   }
 
@@ -238,11 +288,12 @@ window.dash = (() => {
     if (p.status === 'error') { fail(host); return; }
     if (p.status !== 'ok') { host.innerHTML = ''; host.classList.add('dash-skeleton'); return; }
     host.classList.remove('dash-skeleton');
-    const rows = p.data.map((r) => ({ d: pd(r.date), s: r.date, v: +r.pluie_mm }));
+    const Yp = String(anneeAffichee(a.status === 'ok' ? a.data : [], p.data).Y);
+    const rows = p.data.filter((r) => r.date.startsWith(Yp)).map((r) => ({ d: pd(r.date), s: r.date, v: +r.pluie_mm }));
     const W = host.clientWidth || 600, H = 150;
     host.innerHTML = '';
-    const svg = d3.select(host).append('svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`).attr('role', 'img').attr('aria-label', 'Pluie journalière à Saint-Ségal en 2026');
-    const y = d3.scaleLinear([0, Math.max(10, d3.max(rows, (r) => r.v))], [H - M.b, M.t]).nice();
+    const svg = d3.select(host).append('svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`).attr('role', 'img').attr('aria-label', 'Pluie journalière ' + Yp + ' à Saint-Ségal');
+    const y = d3.scaleLinear([0, Math.max(10, d3.max(rows, (r) => r.v) || 0)], [H - M.b, M.t]).nice();
     const yt = y.ticks(3);
     const mlN = +document.getElementById('ch-niveau').dataset.ml || 0;
     const ml = Math.max(mlN, leftMargin(svg, yt.map((t) => fr(t, 0) + ' mm')));
@@ -250,7 +301,7 @@ window.dash = (() => {
     svg.append('g').selectAll('line').data(yt).join('line').attr('x1', ml).attr('x2', W - M.r).attr('y1', y).attr('y2', y).style('stroke', 'var(--cds-chart-grid)');
     svg.append('g').selectAll('text').data(yt).join('text').attr('x', ml - 8).attr('y', (t) => y(t) + 4).attr('text-anchor', 'end')
       .style('fill', 'var(--color-fg-muted)').style('font-size', 'var(--cds-font-size-caption)').text((t) => fr(t, 0) + ' mm');
-    const bw = Math.max(1, (x(d3.utcDay.offset(rows[0].d, 1)) - x(rows[0].d)) * 0.8);
+    const bw = Math.max(1, (x(d3.utcDay.offset(x.domain()[0], 1)) - x(x.domain()[0])) * 0.8);
     const bars = svg.append('g').selectAll('rect').data(rows.filter((r) => r.v > 0)).join('rect')
       .attr('x', (r) => x(r.d)).attr('width', bw).attr('y', (r) => y(r.v)).attr('height', (r) => y(0) - y(r.v)).attr('rx', Math.min(2, bw / 2))
       .style('fill', dash.colors[2]);
@@ -299,15 +350,22 @@ window.dash = (() => {
   const today = new Date().toISOString().slice(0, 10), year = today.slice(0, 4);
   const merge = (old, add, key) => { const m = new Map(old.map((r) => [r[key], r])); add.forEach((r) => m.set(r[key], r)); return [...m.values()].sort((a, b) => (a[key] < b[key] ? -1 : 1)); };
   const msgs = [];
+  // Relevés lus depuis le 1er janvier, ou 30 jours avant le dernier relevé intégré si c'est plus tôt (début janvier :
+  // jours de décembre publiés en retard). Les années depuis 2026 restent affichées (2026 bleu, 2027 rouge).
+  const debutNappe = (() => { const der = dash.data('piezo').data.map((x) => x.date).sort().at(-1); if (!der) return year + '-01-01';
+    const d = new Date(der + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - 30); const s = d.toISOString().slice(0, 10); return s < year + '-01-01' ? s : year + '-01-01'; })();
+  // Fichier Météo-France de l'année (renommé en début d'année : latest-2026-2027…), sinon celui de l'an passé
+  const MF = (y) => 'https://meteofrance.s3.sbg.io.cloud.ovh.net/data/synchro_ftp/BASE/QUOT/Q_29_latest-' + (y - 1) + '-' + y + '_RR-T-Vent.csv.gz';
   try {
-    const r = await fetch('https://hubeau.eaufrance.fr/api/v1/niveaux_nappes/chroniques?code_bss=03103X0047/PZ&date_debut_mesure=' + year + '-01-01&size=20000');
+    const r = await fetch('https://hubeau.eaufrance.fr/api/v1/niveaux_nappes/chroniques?code_bss=03103X0047/PZ&date_debut_mesure=' + debutNappe + '&size=20000');
     if (!r.ok) throw new Error(r.status);
     const j = await r.json();
-    const rows = (j.data || []).filter((d) => d.niveau_nappe_eau != null && d.date_mesure.startsWith(year)).map((d) => ({ date: d.date_mesure.slice(0, 10), niveau_m: +d.niveau_nappe_eau }));
+    const rows = (j.data || []).filter((d) => d.niveau_nappe_eau != null && d.date_mesure >= '2026').map((d) => ({ date: d.date_mesure.slice(0, 10), niveau_m: +d.niveau_nappe_eau }));
     if (rows.length) { dash._set('piezo', merge(dash.data('piezo').data, rows, 'date')); msgs.push('niveau Hub\u2019Eau à jour'); }
   } catch (e) { msgs.push('niveau : données enregistrées (Hub\u2019Eau injoignable)'); }
   try {
-    const r = await fetch('https://meteofrance.s3.sbg.io.cloud.ovh.net/data/synchro_ftp/BASE/QUOT/Q_29_latest-2025-2026_RR-T-Vent.csv.gz');
+    let r = await fetch(MF(+year)).catch(() => null);
+    if (!r || !r.ok) r = await fetch(MF(+year - 1));
     if (!r.ok) throw new Error(r.status);
     const txt = await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).text();
     const rows = [], lines = txt.split('\n');

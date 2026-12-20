@@ -30,6 +30,9 @@ PREFIXE = "data/synchro_ftp/BASE/QUOT/Q_29_latest"
 FICHIER_MF = re.compile(r"data/synchro_ftp/BASE/QUOT/Q_29_latest-(\d{4})-(\d{4})_RR-T-Vent\.csv\.gz")
 HUBEAU = "https://hubeau.eaufrance.fr/api/v1/niveaux_nappes/chroniques"
 HUBEAU_TR = "https://hubeau.eaufrance.fr/api/v1/niveaux_nappes/chroniques_tr"
+# Graphiques annuels de nappe (Saint-Ségal, Spézet, SS-SP) : chaque année depuis 2026 reste affichée
+# (2026 en bleu, 2027 en rouge, superposées) ; les relevés intégrés sont donc conservés depuis cette date.
+ANNEE_DEBUT = "2026"
 UA = {"User-Agent": "antreizh-hydraulne/1.0 (+https://appli.antreizh.fr)"}
 
 journal = []
@@ -182,6 +185,15 @@ def controle(ancien, nouveau, nom):
         raise RuntimeError(f"{nom} : {len(perdus)} jours perdus, page laissée telle quelle")
 
 
+def depuis_nappe(ancien, annee):
+    """Début de la lecture Hub'Eau : 1er janvier de l'année en cours, ou 30 jours avant la dernière valeur
+    connue si c'est plus tôt (début janvier : reprend les jours de décembre publiés en retard)."""
+    d = f"{annee}-01-01"
+    if ancien:
+        d = min(d, (jour(max(ancien)) - dt.timedelta(days=30)).isoformat())
+    return d
+
+
 # ---------------------------------------------------------------- pages
 def page_meteo(t, mf_url, mf, col_snap=None):
     """Pages Pluie et température / Pluviométrie / Température (relevés depuis le 1er janvier 2024).
@@ -214,10 +226,10 @@ def page_nappe_30(t):
 
 def page_graphique(t, mf, annee):
     snap = json.loads(constante(t, "SNAP"))
-    piezo = {d: v for d, v in snap["piezo"] if d.startswith(annee)}
-    pluie = {d: v for d, v in snap["pluie"] if d.startswith(annee)}
-    piezo2 = dict(piezo); piezo2.update(hubeau(f"{annee}-01-01"))
-    pluie2 = dict(pluie); pluie2.update({k: float(v[0]) for k, v in mf.items() if k.startswith(annee) and v[0] != ""})
+    piezo = {d: v for d, v in snap["piezo"] if d >= ANNEE_DEBUT}
+    pluie = {d: v for d, v in snap["pluie"] if d >= ANNEE_DEBUT}
+    piezo2 = dict(piezo); piezo2.update(hubeau(depuis_nappe(piezo, annee)))
+    pluie2 = dict(pluie); pluie2.update({k: float(v[0]) for k, v in mf.items() if k >= ANNEE_DEBUT and v[0] != ""})
     controle(piezo, piezo2, "graphique, nappe"); controle(pluie, pluie2, "graphique, pluie")
     snap["piezo"] = [[d, round(piezo2[d], 2)] for d in sorted(piezo2)]
     snap["pluie"] = [[d, round(pluie2[d], 1)] for d in sorted(pluie2)]
@@ -229,7 +241,7 @@ def page_nappes_ss_sp(t, annee):
     snap = json.loads(constante(t, "SNAP"))
     for cle, bss in (("ss", BSS), ("sp", BSS_SPEZET)):
         ancien = {d: v for d, v in snap[cle]["niv"]}
-        neuf = dict(ancien); neuf.update(hubeau(f"{annee}-01-01", bss))
+        neuf = dict(ancien); neuf.update(hubeau(depuis_nappe(ancien, annee), bss))
         controle(ancien, neuf, f"nappes SS-SP, {cle}")
         snap[cle]["niv"] = [[d, round(neuf[d], 2)] for d in sorted(neuf)]
     return remplacer(t, "SNAP", json.dumps(snap, ensure_ascii=False, separators=(",", ":")))
@@ -240,12 +252,12 @@ def page_spezet(t, spezet, annee):
     La pluie n'est actualisée que si le fichier Météo-France a pu être lu."""
     snap = json.loads(constante(t, "SNAP"))
     piezo = {d: v for d, v in snap["piezo"]}
-    piezo2 = dict(piezo); piezo2.update(hubeau(f"{annee}-01-01", BSS_SPEZET))
+    piezo2 = dict(piezo); piezo2.update(hubeau(depuis_nappe(piezo, annee), BSS_SPEZET))
     controle(piezo, piezo2, "Spézet, nappe")
     snap["piezo"] = [[d, round(piezo2[d], 2)] for d in sorted(piezo2)]
     if spezet:
         pluie = {d: v for d, v in snap["pluie"]}
-        pluie2 = dict(pluie); pluie2.update({k: float(v) for k, v in spezet.items() if k.startswith(annee) and v != ""})
+        pluie2 = dict(pluie); pluie2.update({k: float(v) for k, v in spezet.items() if k >= ANNEE_DEBUT and v != ""})
         controle(pluie, pluie2, "Spézet, pluie")
         snap["pluie"] = [[d, round(pluie2[d], 1)] for d in sorted(pluie2)]
     else:

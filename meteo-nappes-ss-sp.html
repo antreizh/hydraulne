@@ -24,6 +24,7 @@ h2{margin:0;font-size:22px;line-height:1.25;font-weight:600;text-wrap:balance}
 .chart svg{display:block}
 .legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12px;color:var(--muted)}
 .legend span{display:inline-flex;align-items:center;gap:6px}
+.legend span[hidden]{display:none}
 .sw{width:16px;height:10px;border-radius:2px;display:inline-block}
 .tip{position:absolute;pointer-events:none;background:var(--tip);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:7px 10px;font-size:12px;white-space:nowrap;font-variant-numeric:tabular-nums;z-index:2}
 .tip .d{color:var(--muted)}
@@ -36,14 +37,16 @@ h2{margin:0;font-size:22px;line-height:1.25;font-weight:600;text-wrap:balance}
 </head><body>
 <div class="wrap">
 <section class="card">
-  <h2>Nappes de Saint-Ségal et de Spézet : écart à la moyenne, 2026</h2>
+  <h2 id="titre">Nappes de Saint-Ségal et de Spézet : écart à la moyenne, 2026</h2>
   <p class="last" id="last">Dernières données : —</p>
   <div class="kpis" id="kpis"></div>
   <p class="note">Pour chaque piézomètre, le niveau du jour est comparé à sa propre moyenne 2005-2025 pour le même jour de l'année. La ligne 0 représente donc la moyenne, commune aux deux nappes. Au-dessus, la nappe est plus haute que d'habitude ; en dessous, plus basse. Les bandes colorées montrent, pour chaque point de mesure, l'écart entre le plus bas et le plus haut niveau connus de 2005 à 2025 et cette moyenne.</p>
   <div class="chart" id="ch"></div>
-  <div class="legend">
+  <div class="legend" id="legende">
     <span><i class="sw" style="background:var(--ss)"></i>Saint-Ségal (Kergadalen)</span>
     <span><i class="sw" style="background:var(--sp)"></i>Spézet (le Fell)</span>
+    <span class="an-leg" hidden><i class="sw" style="height:0;border-top:2px solid var(--fg);border-radius:0"></i><b class="an-cour">2027</b> trait plein</span>
+    <span class="an-leg" hidden><i class="sw" style="height:0;border-top:2px dashed var(--fg);border-radius:0"></i><b class="an-prec">2026</b> pointillés</span>
     <span><i class="sw" style="background:var(--ss);opacity:.16"></i><i class="sw" style="background:var(--sp);opacity:.16;margin-left:-4px"></i>Min – max 2005-2025 relatifs</span>
     <span><i class="sw" style="height:0;border-top:2px solid var(--ref);border-radius:0"></i>Moyenne depuis 2005 (0)</span>
   </div>
@@ -121,17 +124,30 @@ const SNAP = {"ss":{"clim":[["01-01",67.33,66.29,69.14],["01-02",67.42,66.26,69.
     draw(lastD);
   }
 
+  // Années affichées (demande du 20/12/2026) : chaque année depuis 2026, superposées sur l'axe janvier → décembre,
+  // aux couleurs de chaque nappe ; l'année en cours en trait plein, les années passées (2026) en pointillés.
+  const AN0 = 2026;
+  const bissextile = (a) => (a % 4 === 0 && a % 100 !== 0) || a % 400 === 0;
   function draw(lastD) {
     const host = document.getElementById('ch');
     const Y = [lastD.ss, lastD.sp].sort().at(-1).slice(0, 4);
-    const x0 = pd(Y + '-01-01'), x1 = d3.utcDay.offset(pd([lastD.ss, lastD.sp].sort().at(-1)), 1);
+    const ANS = d3.range(AN0, +Y + 1).filter(a => ST.some(s => [...data[s.k].niv.keys()].some(k => k.startsWith(a + '-'))));
+    const multi = ANS.some(a => a < +Y);
+    const x0 = pd(Y + '-01-01'), x1 = multi ? pd((+Y + 1) + '-01-01') : d3.utcDay.offset(pd([lastD.ss, lastD.sp].sort().at(-1)), 1);
+    document.getElementById('titre').textContent = 'Nappes de Saint-Ségal et de Spézet\u00a0: écart à la moyenne, ' + (multi ? ANS.join(' et ') : Y);
+    document.querySelectorAll('#legende .an-leg').forEach(e => { e.hidden = !multi; });
+    document.querySelector('#legende .an-cour').textContent = Y;
+    document.querySelector('#legende .an-prec').textContent = ANS.filter(a => a < +Y).join(', ');
     const days = d3.utcDays(x0, x1).map(d => d.toISOString().slice(0, 10));
     const W = host.clientWidth || 640, H = 330, m = { t: 12, r: 14, b: 28, l: 0 };
     host.innerHTML = '';
     const svg = d3.select(host).append('svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`).attr('role', 'img')
-      .attr('aria-label', 'Écart du niveau des nappes de Saint-Ségal et de Spézet à leur moyenne 2005-2025, en 2026');
+      .attr('aria-label', 'Écart du niveau des nappes de Saint-Ségal et de Spézet à leur moyenne 2005-2025, en ' + (multi ? ANS.join(' et ') : Y));
     const env = ST.map(s => ({ s, pts: days.map(d => ({ d, c: data[s.k].clim.get(d.slice(5)) })).filter(p => p.c) }));
-    const lines = ST.map(s => ({ s, pts: days.map(d => ({ d, v: rel(s.k, d) })).filter(p => p.v != null) }));
+    // une courbe par nappe et par année ; d = date de l'année affichée, j = date réelle de la mesure
+    const jourAn = (a, d) => (d.slice(5) === '02-29' && !bissextile(a)) ? null : a + d.slice(4);
+    const lines = ST.flatMap(s => ANS.map(a => ({ s, a, cour: a === +Y, pts: days.map(d => { const j = jourAn(a, d); return { d, j, v: j ? rel(s.k, j) : null }; }).filter(p => p.v != null) })))
+      .filter(l => l.pts.length).sort((p, q) => p.a - q.a);
     const all = [0, ...env.flatMap(e => e.pts.flatMap(p => [p.c.a - p.c.m, p.c.b - p.c.m])), ...lines.flatMap(l => l.pts.map(p => p.v))];
     const y = d3.scaleLinear(d3.extent(all), [H - m.b, m.t]).nice();
     const yt = y.ticks(7);
@@ -150,9 +166,10 @@ const SNAP = {"ss":{"clim":[["01-01",67.33,66.29,69.14],["01-02",67.42,66.26,69.
     svg.append('text').attr('x', W - m.r).attr('y', y(0) - 6).attr('text-anchor', 'end').style('fill', 'var(--muted)').style('font-size', '11px').text('Moyenne depuis 2005');
     lines.forEach(l => {
       svg.append('path').datum(l.pts).attr('d', d3.line().defined((p, i, a) => i === 0 || (pd(p.d) - pd(a[i - 1].d)) <= 864e5 * 6).x(p => x(pd(p.d))).y(p => y(p.v)))
-        .style('fill', 'none').style('stroke', l.s.col).style('stroke-width', 2).style('stroke-linejoin', 'round').style('stroke-linecap', 'round');
+        .style('fill', 'none').style('stroke', l.s.col).style('stroke-width', l.cour ? 2 : 1.75).style('stroke-dasharray', l.cour ? null : '6 4')
+        .style('stroke-linejoin', 'round').style('stroke-linecap', l.cour ? 'round' : 'butt');
       const p = l.pts.at(-1);
-      svg.append('circle').attr('cx', x(pd(p.d))).attr('cy', y(p.v)).attr('r', 4).style('fill', l.s.col).style('stroke', 'var(--panel)').style('stroke-width', 2);
+      if (l.cour || !multi) svg.append('circle').attr('cx', x(pd(p.d))).attr('cy', y(p.v)).attr('r', 4).style('fill', l.s.col).style('stroke', 'var(--panel)').style('stroke-width', 2);
     });
     const ticks = d3.utcMonth.range(x0, x1);
     const step = W < 520 ? 2 : 1;
@@ -166,12 +183,15 @@ const SNAP = {"ss":{"clim":[["01-01",67.33,66.29,69.14],["01-02",67.42,66.26,69.
       .on('pointermove pointerdown', ev => {
         const [mx] = d3.pointer(ev); const d = days[bis(days, x.invert(mx))]; if (!d) return;
         rule.style('display', null).attr('x1', x(pd(d))).attr('x2', x(pd(d)));
-        let html = `<div class="d">${dl(d)}</div>`;
+        let html = `<div class="d">${multi ? dl(d).replace(/ \d{4}$/, '') : dl(d)}</div>`;
         ST.forEach((s, i) => {
-          const v = rel(s.k, d), c = data[s.k].clim.get(d.slice(5));
-          if (v == null) { dots[i].style('display', 'none'); html += `<div><i style="background:${s.col}"></i>${s.nom} : —</div>`; return; }
-          dots[i].style('display', null).attr('cx', x(pd(d))).attr('cy', y(v));
-          html += `<div><i style="background:${s.col}"></i>${s.nom} : <b>${sg(v)} m</b> (${fr(data[s.k].niv.get(d))} m) · min/max ${sg(c.a - c.m)} / ${sg(c.b - c.m)}</div>`;
+          const c = data[s.k].clim.get(d.slice(5));
+          const vals = [...ANS].reverse().map(a => { const j = jourAn(a, d); return { a, j, v: j ? rel(s.k, j) : null }; });
+          const v = vals[0].a === +Y ? vals[0].v : null;
+          if (v == null) dots[i].style('display', 'none'); else dots[i].style('display', null).attr('cx', x(pd(d))).attr('cy', y(v));
+          if (vals.every(o => o.v == null)) { html += `<div><i style="background:${s.col}"></i>${s.nom} : —</div>`; return; }
+          const txt = vals.filter(o => o.v != null).map(o => (multi ? o.a + ' ' : '') + `<b>${sg(o.v)} m</b> (${fr(data[s.k].niv.get(o.j))} m)`).join(' · ');
+          html += `<div><i style="background:${s.col}"></i>${s.nom} : ${txt}${c ? ` · min/max ${sg(c.a - c.m)} / ${sg(c.b - c.m)}` : ''}</div>`;
         });
         tip.style('display', null).html(html);
         const tw = tip.node().offsetWidth, px = x(pd(d)) / W * host.clientWidth;
@@ -187,9 +207,12 @@ const SNAP = {"ss":{"clim":[["01-01",67.33,66.29,69.14],["01-02",67.42,66.26,69.
   // plusieurs fois par jour, servent de base et de secours). Les deux piézomètres sont interrogés en même temps.
   (async () => {
     const year = new Date().toISOString().slice(0, 4);
+    // depuis le 1er janvier, ou 30 jours avant le dernier relevé intégré si c'est plus tôt (début janvier)
+    const debut = (k) => { const der = [...data[k].niv.keys()].sort().at(-1); if (!der) return year + '-01-01';
+      const d = pd(der); d.setUTCDate(d.getUTCDate() - 30); const s = d.toISOString().slice(0, 10); return s < year + '-01-01' ? s : year + '-01-01'; };
     const msgs = await Promise.all(ST.map(async (s) => {
       try {
-        const j = await lireJSON(`https://hubeau.eaufrance.fr/api/v1/niveaux_nappes/chroniques?code_bss=${encodeURIComponent(s.bss)}&date_debut_mesure=${year}-01-01&fields=date_mesure,niveau_nappe_eau&size=20000`);
+        const j = await lireJSON(`https://hubeau.eaufrance.fr/api/v1/niveaux_nappes/chroniques?code_bss=${encodeURIComponent(s.bss)}&date_debut_mesure=${debut(s.k)}&fields=date_mesure,niveau_nappe_eau&size=20000`);
         (j.data || []).forEach(d => { if (d.niveau_nappe_eau != null) data[s.k].niv.set(d.date_mesure.slice(0, 10), +d.niveau_nappe_eau); });
         try {
           const der = [...data[s.k].niv.keys()].sort().at(-1);

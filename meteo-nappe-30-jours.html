@@ -9,11 +9,11 @@
 --cds-shadow-popover:0 4px 14px rgba(20,40,48,.12);--cds-radius:10px;--cds-gap-xs:4px;--cds-gap-sm:8px;--cds-gap-md:12px;--cds-gap-lg:24px;--cds-pad-xs:4px;--cds-pad-sm:8px;--cds-pad-lg:18px;
 --cds-font-size-caption:12px;--cds-font-size-body:14px;--cds-font-size-heading:16px;--cds-font-size-title:30px;--cds-font-weight-medium:600;--cds-dur-slow:.4s;
 --font-anthropic-sans:"Public Sans",system-ui,-apple-system,"Segoe UI",sans-serif;--font-anthropic-serif:"Fraunces",Georgia,serif;
---s1:#2a78d6;--s3:#1baf7a;color-scheme:light}
+--s1:#2a78d6;--s3:#1baf7a;--an2027:#d62f2f;color-scheme:light}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--color-fg:#e3ecef;--color-fg-muted:#97a8ae;--color-bg:#0f1a1e;--color-panel:#16252b;--color-border-line:#2c3f46;--color-bad:#ee8a80;
---cds-chart-grid:#243840;--cds-chart-axis:#3a4f57;--cds-chart-muted:#7d8e94;--cds-chart-reference:#5b6f76;--cds-surface-popover:#1d2f36;--cds-border:#2c3f46;--cds-text-secondary:#97a8ae;--cds-shadow-popover:0 4px 14px rgba(0,0,0,.4);--s1:#5aa2f0;--s3:#2fc890;color-scheme:dark}}
+--cds-chart-grid:#243840;--cds-chart-axis:#3a4f57;--cds-chart-muted:#7d8e94;--cds-chart-reference:#5b6f76;--cds-surface-popover:#1d2f36;--cds-border:#2c3f46;--cds-text-secondary:#97a8ae;--cds-shadow-popover:0 4px 14px rgba(0,0,0,.4);--s1:#5aa2f0;--s3:#2fc890;--an2027:#f2706a;color-scheme:dark}}
 :root[data-theme="dark"]{--color-fg:#e3ecef;--color-fg-muted:#97a8ae;--color-bg:#0f1a1e;--color-panel:#16252b;--color-border-line:#2c3f46;--color-bad:#ee8a80;
---cds-chart-grid:#243840;--cds-chart-axis:#3a4f57;--cds-chart-muted:#7d8e94;--cds-chart-reference:#5b6f76;--cds-surface-popover:#1d2f36;--cds-border:#2c3f46;--cds-text-secondary:#97a8ae;--cds-shadow-popover:0 4px 14px rgba(0,0,0,.4);--s1:#5aa2f0;--s3:#2fc890;color-scheme:dark}
+--cds-chart-grid:#243840;--cds-chart-axis:#3a4f57;--cds-chart-muted:#7d8e94;--cds-chart-reference:#5b6f76;--cds-surface-popover:#1d2f36;--cds-border:#2c3f46;--cds-text-secondary:#97a8ae;--cds-shadow-popover:0 4px 14px rgba(0,0,0,.4);--s1:#5aa2f0;--s3:#2fc890;--an2027:#f2706a;color-scheme:dark}
 *{box-sizing:border-box}
 body{margin:0;background:var(--color-bg);color:var(--color-fg);font:14px/1.5 var(--font-anthropic-sans);padding-block:16px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 #dash-root .dash-skeleton{color:transparent;background:var(--cds-chart-grid);border-radius:6px;min-width:4em}
@@ -65,9 +65,9 @@ body{margin:0;background:var(--color-bg);color:var(--color-fg);font:14px/1.5 var
     <h3 class="w-chart-title">Nappe St Ségal</h3>
     <div class="w-chart" id="w-chart"></div>
     <div class="w-legend">
-      <span><i class="w-sw" style="background:var(--s1)"></i>Niveau 2026</span>
-      <span><i class="w-sw" style="height:0;border-top:2px dashed var(--color-fg-muted);border-radius:0"></i>Moyenne 2015-2025</span>
-      <span><i class="w-sw" style="background:var(--cds-chart-muted);opacity:.3"></i>Min – max 2015-2025</span>
+      <span class="w-an"><i class="w-sw" style="background:var(--s1)"></i>Niveau 2026</span>
+      <span id="leg-moy"><i class="w-sw" style="height:0;border-top:2px dashed var(--color-fg-muted);border-radius:0"></i>Moyenne 2015-2025</span>
+      <span id="leg-mm"><i class="w-sw" style="background:var(--cds-chart-muted);opacity:.3"></i>Min – max 2015-2025</span>
     </div>
     <p class="w-note" id="w-maj">Mise à jour en cours…</p>
     <p class="w-note w-src">Source : <a href="https://ades.eaufrance.fr/Fiche/PtEau?code=03103X0047%2FPZ" target="_blank" rel="noopener">ADES / Hub'Eau, piézomètre BSS000XCLK</a>. Données validées et en cours de validation.</p>
@@ -89,6 +89,10 @@ const SNAP = [66.84,66.79,66.73,66.77,66.83,66.88,66.88,67.11,67.37,67.51,67.52,
   const dShort = (d) => d.getUTCDate() + '/' + String(d.getUTCMonth() + 1).padStart(2, '0');
   const pd = (s) => new Date(s + 'T00:00:00Z');
 
+  // Couleur du niveau selon l'année (demande du 20/12/2026) : 2026 en bleu, 2027 en rouge ; une fenêtre de
+  // 30 jours à cheval sur deux années montre les deux couleurs.
+  const COUL_AN = { 2026: 'var(--s1)', 2027: 'var(--an2027)' };
+  const coulAn = (a) => COUL_AN[a] || 'var(--s1)';
   function windowRows() {
     const last = [...series.keys()].sort().at(-1);
     const Y = +last.slice(0, 4);
@@ -106,9 +110,17 @@ const SNAP = [66.84,66.79,66.73,66.77,66.83,66.88,66.88,67.11,67.37,67.51,67.52,
     const yA = REF_START, yB = Y - 1;
     const last = rows.at(-1), first = rows.find((r) => r.v != null);
     document.getElementById('w-periode').textContent = 'Piézomètre de Kergadalen (BSS000XCLK), du ' + dLong(rows[0].s) + ' au ' + dLong(last.s) + ' ' + Y + ', comparé à la moyenne ' + yA + '-' + yB + ' des mêmes jours.';
-    document.querySelector('.w-legend span:nth-child(1)').lastChild.textContent = 'Niveau ' + Y;
-    document.querySelector('.w-legend span:nth-child(2)').lastChild.textContent = 'Moyenne ' + yA + '-' + yB;
-    document.querySelector('.w-legend span:nth-child(3)').lastChild.textContent = 'Min – max ' + yA + '-' + yB;
+    const ansF = [...new Set(rows.filter((r) => r.v != null).map((r) => +r.s.slice(0, 4)))];
+    if (!ansF.length) ansF.push(Y);
+    const leg = document.querySelector('.w-legend');
+    leg.querySelectorAll('.w-an').forEach((e) => e.remove());
+    [...ansF].reverse().forEach((a) => {
+      const sp = document.createElement('span'); sp.className = 'w-an';
+      const i = document.createElement('i'); i.className = 'w-sw'; i.style.background = coulAn(a);
+      sp.append(i, 'Niveau ' + a); leg.prepend(sp);
+    });
+    document.getElementById('leg-moy').lastChild.textContent = 'Moyenne ' + yA + '-' + yB;
+    document.getElementById('leg-mm').lastChild.textContent = 'Min – max ' + yA + '-' + yB;
     document.querySelector('.w-figs .w-fig:nth-child(2) .w-lab').textContent = 'Moyenne ' + yA + '-' + yB;
     document.getElementById('f-date').textContent = 'Niveau au ' + dLong(last.s);
     document.getElementById('f-niv').textContent = last.v != null ? fr(last.v, 2) : '—';
@@ -152,9 +164,14 @@ const SNAP = [66.84,66.79,66.73,66.77,66.83,66.88,66.88,67.11,67.37,67.51,67.52,
     svg.append('path').datum(ref).attr('d', d3.area().x((r) => x(r.d)).y0((r) => y(r.lo)).y1((r) => y(r.hi))).style('fill', 'var(--cds-chart-muted)').style('opacity', .3);
     svg.append('path').datum(ref).attr('d', d3.line().x((r) => x(r.d)).y((r) => y(r.m))).style('fill', 'none').style('stroke', 'var(--color-fg-muted)').style('stroke-width', 1.5).style('stroke-dasharray', '5 4');
     const cur = rows.filter((r) => r.v != null);
-    svg.append('path').datum(cur).attr('d', d3.line().x((r) => x(r.d)).y((r) => y(r.v))).style('fill', 'none').style('stroke', 'var(--s1)').style('stroke-width', 2.5).style('stroke-linejoin', 'round').style('stroke-linecap', 'round');
+    // un tronçon par année ; celui de la nouvelle année part du dernier point de l'année précédente
+    ansF.forEach((a, k) => {
+      const seg = cur.filter((r) => +r.s.slice(0, 4) === a);
+      if (k > 0) { const prec = cur.filter((r) => +r.s.slice(0, 4) < a).at(-1); if (prec) seg.unshift(prec); }
+      svg.append('path').datum(seg).attr('d', d3.line().x((r) => x(r.d)).y((r) => y(r.v))).style('fill', 'none').style('stroke', coulAn(a)).style('stroke-width', 2.5).style('stroke-linejoin', 'round').style('stroke-linecap', 'round');
+    });
     const lc = cur.at(-1);
-    svg.append('circle').attr('cx', x(lc.d)).attr('cy', y(lc.v)).attr('r', 4.5).style('fill', 'var(--s1)').style('stroke', 'var(--color-panel)').style('stroke-width', 2);
+    svg.append('circle').attr('cx', x(lc.d)).attr('cy', y(lc.v)).attr('r', 4.5).style('fill', coulAn(+lc.s.slice(0, 4))).style('stroke', 'var(--color-panel)').style('stroke-width', 2);
     const step = W < 520 ? 7 : W < 800 ? 4 : 2;
     const ticks = rows.filter((_, i) => (rows.length - 1 - i) % step === 0).map((r) => r.d);
     const ax = svg.append('g').attr('transform', `translate(0,${H - M.b})`).call(d3.axisBottom(x).tickValues(ticks).tickFormat(dShort).tickSizeOuter(0)).attr('font-size', null).attr('font-family', null);
@@ -169,12 +186,12 @@ const SNAP = [66.84,66.79,66.73,66.77,66.83,66.88,66.88,67.11,67.37,67.51,67.52,
       .on('pointermove', (ev) => {
         const r = rows[bis(rows, x.invert(d3.pointer(ev)[0]))]; if (!r) return;
         rule.style('display', null).attr('x1', x(r.d)).attr('x2', x(r.d));
-        if (r.v != null) dot.style('display', null).attr('cx', x(r.d)).attr('cy', y(r.v)); else dot.style('display', 'none');
+        if (r.v != null) dot.style('display', null).style('fill', coulAn(+r.s.slice(0, 4))).attr('cx', x(r.d)).attr('cy', y(r.v)); else dot.style('display', 'none');
         if (r.m != null) dotm.style('display', null).attr('cx', x(r.d)).attr('cy', y(r.m)); else dotm.style('display', 'none');
         tip.style('display', null).html('');
-        tip.append('div').attr('class', 'd').text(dLong(r.s));
+        tip.append('div').attr('class', 'd').text(dLong(r.s) + (ansF.length > 1 ? ' ' + r.s.slice(0, 4) : ''));
         const line = (c, t) => { const l = tip.append('div'); l.append('i').style('background', c); l.append('span').text(t); };
-        if (r.v != null) line('var(--s1)', Y + ' : ' + fr(r.v, 2) + ' m');
+        if (r.v != null) line(coulAn(+r.s.slice(0, 4)), r.s.slice(0, 4) + ' : ' + fr(r.v, 2) + ' m');
         if (r.m != null) line('var(--color-fg-muted)', 'Moyenne : ' + fr(r.m, 2) + ' m');
         if (r.lo != null) tip.append('div').attr('class', 'd').text('Min – max ' + yA + '-' + yB + ' : ' + fr(r.lo, 2) + ' – ' + fr(r.hi, 2) + ' m');
         if (r.v != null && r.m != null) tip.append('div').text('Écart : ' + sg(r.v - r.m, 2) + ' m');
