@@ -31,7 +31,7 @@
 
   <section class="mpc-card">
     <h3 class="mpc-h3">L'onde de crue descend la rivière</h3>
-    <p class="mpc-note">De haut en bas, de l'amont vers Châteaulin : chaque station est placée selon le temps que met l'eau à arriver à Châteaulin. Largeur de la rivière = débit ; couleur = débit comparé aux crues habituelles de la station.</p>
+    <p class="mpc-note">De haut en bas, de l'amont vers Châteaulin : chaque station est placée selon le temps que met l'eau à arriver à Châteaulin. Largeur de la rivière = débit ; couleur = niveau sur l'échelle de Châteaulin (la même que plus bas) ; en amont, débit ramené à son équivalent à Châteaulin.</p>
     <svg id="mpc-profil" viewBox="0 0 360 430" role="img" aria-label="Schéma de la propagation de la crue le long de l'Aulne"></svg>
     <div class="mpc-legende" id="mpc-leg-profil"></div>
   </section>
@@ -189,11 +189,18 @@
   }
   function hDeQ(k, q) { return interp(q, COURBES[k][0], COURBES[k][1]); }
   function impactDe(h) { var r = IMPACTS[0]; IMPACTS.forEach(function (c) { if (h >= c.h) r = c; }); return r; }
-  function couleurQ(rap) { // débit / débit de crue habituel
-    if (rap == null) return "#b9c4cc";
-    if (rap < 0.35) return "#7fb8e0"; if (rap < 0.7) return "#2f80c9"; if (rap < 1) return "#e0b100";
-    if (rap < 1.6) return "#e67e22"; return "#d64545";
+  // Niveau d'une station sur l'échelle de Châteaulin (IMPACTS) : à Châteaulin, la hauteur mesurée ; en amont, le débit
+  // ramené à son équivalent à Châteaulin (même rang par rapport aux crues habituelles : Q × qref Châteaulin / qref station),
+  // converti en hauteur par la courbe de Châteaulin. Mêmes couleurs que les cases, le graphique et l'échelle (v176).
+  var QREF_CTL = 152;
+  function niveauStation(st, q, h) {
+    if (st.k === "chateaulin" && h != null) return impactDe(h);
+    if (q == null) return null;
+    return impactDe(hDeQ("chateaulin", q * QREF_CTL / st.qref));
   }
+  var LEGENDE = [["Étiage critique", "étiage"], ["Basses eaux préoccupantes", "basses eaux"], ["Dans son lit", "dans son lit"],
+    ["Rivière haute", "rivière haute"], ["Chemin de halage fermé", "halage fermé"], ["Seuil d'alerte communal", "alerte"],
+    ["Quais submergés", "quais submergés"], ["Centre-ville touché", "centre-ville"], ["Crue majeure", "crue majeure"]];
   function el(tag, at, txt) {
     var e = document.createElementNS("http://www.w3.org/2000/svg", tag);
     for (var a in at) e.setAttribute(a, at[a]);
@@ -316,13 +323,15 @@
     var infos = ST.map(function (st) {
       var q = D[st.k].Q, last = q.length ? q[q.length - 1] : null;
       var ok = M.dispo[st.k] && last, q3 = ok ? aT(q, last.t - 3 * 36e5) : null;
-      return { st: st, q: ok ? last.v : null, d3: ok && q3 != null ? last.v - q3 : null, y: Y(st.k) };
+      var hs = D[st.k].H, hl = ok && hs.length ? hs[hs.length - 1].v : null;
+      return { st: st, q: ok ? last.v : null, d3: ok && q3 != null ? last.v - q3 : null, y: Y(st.k),
+               niv: ok ? niveauStation(st, last.v, hl) : null };
     });
     var defs = el("defs", {}); s.appendChild(defs);
     var grad = el("linearGradient", { id: "mpc-grad", x1: "0", x2: "0", y1: "0", y2: "1", gradientUnits: "userSpaceOnUse" });
     grad.setAttribute("y1", top); grad.setAttribute("y2", bot); defs.appendChild(grad);
     infos.forEach(function (o) {
-      grad.appendChild(el("stop", { offset: ((o.y - top) / (bot - top) * 100).toFixed(1) + "%", "stop-color": couleurQ(o.q == null ? null : o.q / o.st.qref) }));
+      grad.appendChild(el("stop", { offset: ((o.y - top) / (bot - top) * 100).toFixed(1) + "%", "stop-color": o.niv ? o.niv.col : "#b9c4cc" }));
     });
     // axe des temps (à gauche)
     s.appendChild(el("text", { x: 2, y: 14, "font-size": 11.5, fill: "#5f7180" }, "Arrivée à Châteaulin"));
@@ -364,11 +373,14 @@
       g.appendChild(el("text", { x: xl, y: yl[i] + 31, "font-size": 11.5, fill: "#5f7180" }, t3));
     });
     function st3(o, cum) {
-      if (o.st.k === "chateaulin") return "hauteur " + num(M.h0, 2) + " m";
-      return "arrive à Châteaulin dans ~" + cum[o.st.k] + " h";
+      var niv = o.niv ? " · " + o.niv.lbl.toLowerCase() : "";
+      if (o.st.k === "chateaulin") return "hauteur " + num(D.chateaulin.H[D.chateaulin.H.length - 1].v, 2) + " m" + niv;
+      return "arrive à Châteaulin dans ~" + cum[o.st.k] + " h" + niv;
     }
-    $("mpc-leg-profil").innerHTML = [["#7fb8e0", "bas"], ["#2f80c9", "moyen"], ["#e0b100", "haut"], ["#e67e22", "crue"], ["#d64545", "forte crue"]]
-      .map(function (c) { return '<span><i style="background:' + c[0] + '"></i>' + c[1] + "</span>"; }).join("");
+    $("mpc-leg-profil").innerHTML = LEGENDE.map(function (l) {
+      var c = IMPACTS.filter(function (x) { return x.lbl === l[0]; })[0];
+      return '<span><i style="background:' + c.col + '"></i>' + l[1] + "</span>";
+    }).join("");
   }
 
   /* ---------- rendu : graphique de hauteur ---------- */
