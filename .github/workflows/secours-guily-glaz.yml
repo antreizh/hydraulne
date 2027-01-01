@@ -14,6 +14,7 @@ on:
 permissions:
   contents: write
   pages: write
+  actions: write     # relance de l'Instantané Cadran (rattrapage, 01/01/2027)
 
 concurrency:
   group: actualisation-releves
@@ -59,3 +60,16 @@ jobs:
           git pull --rebase origin main
           git push origin HEAD:main
           gh api -X POST "repos/${{ github.repository }}/pages/builds" >/dev/null || echo "Republication : demande refusée, elle se fera au prochain envoi."
+
+      # Relais du pré-chargement du Cadran (01/01/2027) : GitHub saute souvent les passages programmés ; si l'instantané
+      # du Cadran n'a pas été refait au dernier horaire (7, 10, 13, 16, 19 ou 21 h de Paris), on relance son workflow.
+      - name: Rattrapage du Cadran
+        if: always()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$(curl -sf -m 30 "https://raw.githubusercontent.com/${{ github.repository }}/main/.github/scripts/cadran_rattrapage.py" -o /tmp/cr.py && python3 /tmp/cr.py)" = "oui" ]; then
+            gh api -X POST "repos/${{ github.repository }}/actions/workflows/instantane-cadran.yml/dispatches" -f ref=main -f "inputs[force]=non" \
+              && echo "Instantané Cadran relancé." || echo "::warning::Relance de l'Instantané Cadran refusée"
+          fi

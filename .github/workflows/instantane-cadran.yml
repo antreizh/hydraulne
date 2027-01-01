@@ -1,15 +1,22 @@
 # Instantané du Cadran de marée : mesures des 26 dernières heures (Guily Glaz, vent et pression des 3 stations)
 # copiées dans data/cadran/instantane.json, pour que le widget s'affiche aussitôt puis se complète en direct.
 # Pré-chargement demandé à 7 h, 10 h, 13 h, 16 h, 19 h et 21 h (heure de Paris), le 02/12/2026.
-# Les passages sont programmés vers h-13 min (GitHub retarde ou saute souvent les passages à l'heure pile) ; les horaires
-# UTC couvrent l'heure d'hiver et l'heure d'été, et l'étape « Heure de Paris » ne garde que les 6 passages voulus.
+# Depuis le 01/01/2027 : un horaire manqué est rattrapé. GitHub saute souvent les passages programmés (le 01/01/2027,
+# aucun instantané entre 21 h 42 la veille et 11 h) ; le workflow passe donc toutes les heures (hh:41 UTC, de 5 h 41 à
+# 22 h 41 en hiver) et .github/scripts/cadran_rattrapage.py ne refait l'instantané que si le dernier horaire atteint
+# n'est pas encore couvert. Relais de secours : « Instantané Aulne » et « Secours Guily Glaz » (passages horaires à
+# d'autres minutes) relancent ce workflow quand le rattrapage est dû.
 # Lancement manuel possible : onglet « Actions » > « Instantané Cadran » > « Run workflow » (toujours exécuté).
 name: Instantané Cadran
 
 on:
   schedule:
-    - cron: "47 4,5,7,8,10,11,13,14,16,17,18,19 * * *"
+    - cron: "41 4-21 * * *"
   workflow_dispatch:
+    inputs:
+      force:
+        description: "Refaire l'instantané même s'il est à jour (non = rattrapage seulement)"
+        default: "oui"
 
 permissions:
   contents: write
@@ -24,19 +31,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - name: Heure de Paris
+      - uses: actions/checkout@v4
+
+      - name: Pré-chargement dû ?
         id: heure
         run: |
-          # gardé si l'heure de Paris est entre 20 min avant et 60 min après l'un des horaires (passage retardé par GitHub)
-          go=$(TZ=Europe/Paris python3 -c "
-          import datetime as d; n = d.datetime.now(); m = n.hour * 60 + n.minute
-          print('oui' if any(-20 <= m - h * 60 < 60 for h in (7, 10, 13, 16, 19, 21)) else 'non')")
-          echo "Heure de Paris : $(TZ=Europe/Paris date +%H:%M) → pré-chargement : $go"
-          [ "${{ github.event_name }}" = "workflow_dispatch" ] && go=oui
+          # « oui » si le dernier horaire atteint (7, 10, 13, 16, 19 ou 21 h de Paris) n'est pas encore couvert par l'instantané
+          go=$(python3 .github/scripts/cadran_rattrapage.py .)
+          [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.force }}" != "non" ] && go=oui
+          echo "Pré-chargement : $go"
           echo "go=$go" >> "$GITHUB_OUTPUT"
-
-      - uses: actions/checkout@v4
-        if: steps.heure.outputs.go == 'oui'
 
       - name: Lire Hub'Eau (Guily Glaz) et Météo-France (vent 6 min)
         if: steps.heure.outputs.go == 'oui'
