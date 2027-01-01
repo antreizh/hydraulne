@@ -85,6 +85,7 @@
 #mcd-widget .mcd-lect{display:flex;flex-wrap:wrap;gap:calc(1px*var(--k)) calc(9px*var(--k));margin-top:calc(7px*var(--k));border-top:1px solid var(--line);padding-top:calc(6px*var(--k));
   font-size:calc(var(--fl,10.5px)*var(--k));line-height:1.35;color:var(--muted);font-variant-numeric:tabular-nums;min-height:calc(17px*var(--k))}
 #mcd-widget .mcd-lect b{color:var(--ink)}
+#mcd-widget .mcd-lect .mcd-kmh{white-space:nowrap}   /* « (65 km/h) » jamais coupé */
 #mcd-widget svg{display:block;width:calc(100% + 20px*var(--k));margin-left:calc(-10px*var(--k));margin-right:calc(-10px*var(--k));height:auto;margin-top:calc(4px*var(--k));touch-action:manipulation}
 #mcd-widget svg text{font-family:inherit;font-variant-numeric:tabular-nums}
 #mcd-widget .mcd-hit{fill:transparent;cursor:pointer}
@@ -308,6 +309,7 @@
     return "Pression à Lanvéoc en 24h : <span>" + e[0] + ' <i style="background:' + grad + '"></i> ' + e[1] + " hPa</span> · <span>du centre vers le bord du cercle,</span> <span>pointillé à " + P_REF + " hPa</span>";
   }
   // pression à l'instant d et tendance sur 3 heures (hPa), pour la ligne de lecture
+  function kmh(nd) { return nd == null || isNaN(nd) ? "" : ' <span class="mcd-kmh">(' + Math.round(nd * 1.852) + " km/h)</span>"; }
   function lirePression(P, d) {
     if (!P.length) return "";
     var p = plusProche(P, d); if (Math.abs(p.t - d) > H) return "";
@@ -459,11 +461,11 @@
     return out.sort(function (a, b) { return a.t - b.t; });
   }
 
-  // Ligne « Maintenant … » : en petit, et réduite encore si besoin pour tenir sur 2 lignes au plus
+  // Ligne « Maintenant … » : en petit, et réduite encore si besoin pour tenir sur 3 lignes au plus
   var flMem = 10.5;
   function ajusterLecture() {
     var l = document.getElementById("mcd-lect"), fl = flMem;
-    var tient = function () { var h = parseFloat(getComputedStyle(l).lineHeight) || 16; return l.scrollHeight - parseFloat(getComputedStyle(l).paddingTop) <= 2 * h + 3; };
+    var tient = function () { var h = parseFloat(getComputedStyle(l).lineHeight) || 16; return l.scrollHeight - parseFloat(getComputedStyle(l).paddingTop) <= 3 * h + 3; };   // 3 lignes au plus depuis l'ajout des km/h (01/01/2027)
     l.style.setProperty("--fl", fl + "px");
     if (!l.offsetWidth) return;
     while (fl < 10.5 && tient()) { fl += 0.5; l.style.setProperty("--fl", fl + "px"); }   // reprend de la place si la ligne raccourcit
@@ -579,7 +581,9 @@
         if (!l.length) return "<span>" + st.nom + " : indisponible</span>";
         var v = plusProche(l, d);
         if (Math.abs(v.t - d) > 1.5 * H) return "<span>" + st.nom + " : —</span>";
-        return "<span>" + st.nom + " <b>" + (v.nd < 0.5 || v.dd == null ? "calme" : card(v.dd) + " " + Math.round(v.nd) + " nd") + "</b> · raf. " + Math.round(v.raf) + "</span>";
+        // vitesse aussi en km/h, entre parenthèses, pour le vent moyen et la rafale (01/01/2027 ; 1 nd = 1,852 km/h)
+        return "<span>" + st.nom + " <b>" + (v.nd < 0.5 || v.dd == null ? "calme" : card(v.dd) + " " + Math.round(v.nd) + " nd") + "</b>" +
+          (v.nd < 0.5 || v.dd == null ? "" : kmh(v.nd)) + " · raf. " + Math.round(v.raf) + kmh(v.raf) + "</span>";
       }).join("") + lirePression(pression, d);
       ajusterLecture();
     }
