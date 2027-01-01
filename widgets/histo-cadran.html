@@ -620,7 +620,7 @@
     $("mhc-quand").textContent = fmtL.format(fin).replace(/^./, function (c) { return c.toUpperCase(); }) + " · " + fmtH.format(fin) + (cfi ? " · coef. " + cfi : "");
     var pTxt = lirePression(tranche(pression, new Date(+fin - 5 * H), fin), fin), pDite = pTxt;   // pDite : pression pas encore affichée (vent de Lanvéoc absent)
     $("mhc-lect").innerHTML = "<b>À cet instant</b>" + CFG.stations.map(function (st, s) {
-      var pr = st.id === "29120001" && pTxt ? ' · <span class="mhc-lpres">' + pTxt + "</span>" : "";   // pression de Lanvéoc après son vent (01/01/2027)
+      var pr = st.id === "29120001" && pTxt ? ' · <span class="mhc-lpres">Pression ' + pTxt + "</span>" : "";   // pression de Lanvéoc après son vent (01/01/2027)
       var v = plusProche(vents[s], fin);
       if (!v || Math.abs(v.t - fin) > 1.5 * H) return "<span>" + st.nom + " : —</span>";
       if (pr) pDite = "";

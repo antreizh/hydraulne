@@ -579,7 +579,7 @@
       } else { t1.textContent = ""; t2.textContent = "—"; t3.textContent = "marégraphe indisponible"; t4.textContent = ""; }
       var pTxt = lirePression(pression, d), pDite = pTxt;   // pDite : pression pas encore affichée (vent de Lanvéoc absent)
       document.getElementById("mcd-lect").innerHTML = "<b>" + (actuel ? "Maintenant" : fmtH.format(d)) + "</b>" + CFG.stations.map(function (st, s) {
-        var pr = st.id === "29120001" && pTxt ? ' · <span class="mcd-lpres">' + pTxt + "</span>" : "";   // pression de Lanvéoc après son vent (01/01/2027)
+        var pr = st.id === "29120001" && pTxt ? ' · <span class="mcd-lpres">Pression ' + pTxt + "</span>" : "";   // pression de Lanvéoc après son vent (01/01/2027)
         var l = vents[s];
         if (!l.length) return "<span>" + st.nom + " : indisponible</span>";
         var v = plusProche(l, d);
