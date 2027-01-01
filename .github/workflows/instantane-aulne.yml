@@ -65,3 +65,11 @@ jobs:
             gh api -X POST "repos/${{ github.repository }}/actions/workflows/instantane-cadran.yml/dispatches" -f ref=main -f "inputs[force]=non" \
               && echo "Instantané Cadran relancé." || echo "::warning::Relance de l'Instantané Cadran refusée"
           fi
+
+      # Relais de la collecte du widget Vent & Pression (01/01/2027) : GitHub n'exécute que quelques-uns des passages
+      # programmés de la collecte (dépôt antreizh-meteo) ; si l'instantané du vent a plus de 20 min, on appelle wind-data.php.
+      - name: Relais du vent (antreizh.fr)
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 3
+        run: python3 .github/scripts/relance_vent.py

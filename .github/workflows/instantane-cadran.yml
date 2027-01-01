@@ -65,3 +65,11 @@ jobs:
             sleep $((i * 15))
           done
           gh api -X POST "repos/${{ github.repository }}/pages/builds" >/dev/null || echo "Republication : demande refusée, elle se fera au prochain envoi."
+
+      # Relais de la collecte du widget Vent & Pression (01/01/2027) : GitHub n'exécute que quelques-uns des passages
+      # programmés de la collecte (dépôt antreizh-meteo) ; si l'instantané du vent a plus de 20 min, on appelle wind-data.php.
+      - name: Relais du vent (antreizh.fr)
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 3
+        run: python3 .github/scripts/relance_vent.py
