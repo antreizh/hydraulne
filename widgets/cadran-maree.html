@@ -47,7 +47,7 @@
       <li><b>Centre</b> : hauteur, sens et coefficient de la marée à l'heure choisie (le moment présent par défaut). Le coefficient est celui de la pleine mer de Brest la plus proche (prédiction officielle du SHOM).</li>
       <li><b>1<sup>er</sup> cercle</b> : hauteur d'eau à Guily Glaz ; plus l'aire bleue s'éloigne du centre, plus l'eau est haute. Points : pleines (pleins) et basses mers (creux).</li>
       <li><b>Cercles suivants, par paires</b> : vent de Saint-Ségal, de Lanvéoc puis de la pointe Saint-Mathieu. Pour chaque station, une barre par heure (vent moyen, rafale en trait ; barre et trait chacun à la couleur de sa vitesse), puis une flèche qui pointe vers où souffle le vent (nord en haut) ; un petit rond signale un vent calme.</li>
-      <li><b>Avant-dernier cercle</b> : pression au niveau de la mer à Lanvéoc, mesurée toutes les 6 minutes, sur une échelle fixe de 975 hPa (côté centre) à 1040 hPa (côté bord) ; la zone entre le cercle en pointillé de 1015 hPa et la courbe est en dégradé : presque transparente près de 1015, de plus en plus orange en allant vers 1040 hPa, de plus en plus bleu foncé en allant vers 975 hPa. L'échelle est rappelée sous le cadran. La ligne de lecture donne la pression et son évolution sur 3 heures.</li>
+      <li><b>Avant-dernier cercle</b> : pression au niveau de la mer à Lanvéoc, mesurée toutes les 6 minutes, sur une échelle fixe de 975 hPa (côté centre) à 1040 hPa (côté bord) ; la zone entre le cercle en pointillé de 1015 hPa et la courbe est en dégradé : presque transparente près de 1015, de plus en plus orange en allant vers 1040 hPa, de plus en plus bleu foncé en allant vers 975 hPa. La valeur observée (en hPa) est inscrite à chaque heure repère (0 h, 3 h, 6 h…). L'échelle est rappelée sous le cadran. La ligne de lecture donne la pression et son évolution sur 3 heures.</li>
       <li><b>Dernier cercle</b> : jour (jaune) et nuit (sombre), selon le lever et le coucher réels du soleil à Saint-Ségal (petit trait à chaque limite) ; leurs heures et leur variation par rapport à la veille (mn / J-1) sont indiquées sous le cadran.</li>
       <li>0 h en haut, sens des aiguilles d'une montre, heure de Paris ; le trait orange marque le moment présent ; les tracés pâlissent avec l'ancienneté. Touchez une heure pour lire ses valeurs.</li>
     </ul>
@@ -255,7 +255,7 @@
     if (s[s.length - 1][0] < 1) s.push([1, s[s.length - 1][1]]);
     return s;
   }
-  function dessinerPression(P, coul, aLab, ech) {
+  function dessinerPression(P, coul, aLab, ech, reperes, Pval) {
     el("circle", { cx: 0, cy: 0, r: RP0, fill: "none", stroke: coul.muted, "stroke-opacity": 0.3 });
     el("circle", { cx: 0, cy: 0, r: RP1, fill: "none", stroke: coul.muted, "stroke-opacity": 0.25, "stroke-dasharray": "1 3" });
     var pl = xy(aLab + 0.05, (RP0 + RP1) / 2);                // « hPa », dans l'alignement des noms de station
@@ -300,6 +300,22 @@
     }
     // cercle de 1015 hPa en pointillé, par-dessus la zone colorée
     el("circle", { cx: 0, cy: 0, r: rr, fill: "none", stroke: coul.muted, "stroke-opacity": 0.8, "stroke-width": 0.9, "stroke-dasharray": "4 3" });
+    // valeur observée à chaque heure repère du cadran (0 h, 3 h, 6 h…), posée à côté de la courbe, vers le milieu du
+    // cercle (01/01/2027) ; mesure la plus proche à 20 min près (Pval : série jusqu'à l'instant affiché,
+    // bord de la fenêtre compris, car l'historique a des valeurs à l'heure pile) ; jamais sur l'étiquette « hPa »
+    (reperes || []).forEach(function (t) {
+      var p = null;
+      (Pval || P).forEach(function (x) { if (Math.abs(x.t - t) <= 20 * 60e3 && (!p || Math.abs(x.t - t) < Math.abs(p.t - t))) p = x; });
+      if (!p) return;
+      var a = ang(new Date(t)), rc = rp(p.p), haut = Math.min(RP1 - 5, rc + 8), bas = Math.max(RP0 + 6, rc - 8);
+      var libre = function (b, r) { var q = xy(b, r); return Math.hypot(q[0] - pl[0], q[1] - pl[1]) > 20; };
+      var r = rc < (RP0 + RP1) / 2 ? haut : bas, r2 = r === haut ? bas : haut;
+      // si « hPa » gêne : de l'autre côté de la courbe, sinon un peu avant l'heure (de l'autre côté de l'aiguille)
+      var pos = [[a, r], [a, r2], [a - 0.14, r], [a - 0.14, r2]].filter(function (c) { return libre(c[0], c[1]); })[0];
+      if (!pos) return;
+      var q = xy(pos[0], pos[1]);
+      el("text", { x: q[0], y: q[1] + 3, "text-anchor": "middle", "font-size": 8.5, fill: coul.ink || coul.muted }).textContent = String(Math.round(p.p));
+    });
     return e;                                              // échelle, reprise dans la ligne sous le cadran
   }
   // Ligne sous le cadran : échelle de la pression (couleur et position), du bas (centre, foncé) au haut (bord, clair)
@@ -493,9 +509,11 @@
     // heures, avec J (jour de l'instant affiché) ou J-1 (veille) dessous ; « 6 h » et « 18 h » posées à côté du cercle.
     // Chaque heure du cadran correspond à un seul instant de la fenêtre [début ; fin[ de 24 h.
     var jJ = fmtYMD.format(fin), jJ1 = veille(jJ);
+    var repP = [];
     for (k = 0; k < 24; k += 3) {
       var tk = null;
       for (var x = +debut; x < hFin; x += H) if (minLoc(new Date(x)) === k * 60) { tk = x; break; }
+      if (tk != null) repP.push(tk);                          // heures repères : valeur de la pression (01/01/2027)
       var jk = tk == null ? "" : fmtYMD.format(new Date(tk)) === jJ ? "J" : fmtYMD.format(new Date(tk)) === jJ1 ? "J-1" : "";
       var cote = k === 6 ? 1 : k === 18 ? -1 : 0, bx, by;
       if (cote) { bx = cote * (RN1 + 9); by = 0; }
@@ -556,7 +574,7 @@
     el("text", assign({ x: pm[0], y: pm[1] - 2, "text-anchor": "middle", "font-size": 8.5, fill: muted }, halo)).textContent = vMax + " nd";
 
     // avant-dernier cercle : pression au niveau de la mer à Lanvéoc (mesures toutes les 6 minutes)
-    var echP = dessinerPression(pression.filter(function (p) { return p.t > debut && p.t <= hFin; }), { muted: muted, pres: css("--pres") }, aLab);
+    var echP = dessinerPression(pression.filter(function (p) { return p.t > debut && p.t <= hFin; }), { muted: muted, pres: css("--pres"), ink: ink }, aLab, undefined, repP, pression.filter(function (p) { return p.t <= fin; }));
     document.getElementById("mcd-pres").innerHTML = lignePression(echP);
 
     // aiguille « maintenant »
