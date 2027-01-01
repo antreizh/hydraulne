@@ -610,8 +610,7 @@
       var pn = xy(aLab + 0.05, (rb + ra) / 2);
       el("text", { x: pn[0], y: pn[1] + 3, "text-anchor": "middle", "font-size": 9.5, fill: muted }).textContent = st.court;
     });
-    var pm = xy(aLab + 0.34, RB[2] + RL);
-    el("text", { x: pm[0], y: pm[1] - 2, "text-anchor": "middle", "font-size": 8.5, fill: muted }).textContent = vMax + " nd";
+    // pas d'étiquette « 70 nd » pour l'échelle des barres de vent : jugée déroutante (retirée le 01/01/2027)
 
     // avant-dernier cercle : pression au niveau de la mer à Lanvéoc, échelle fixée pour toute la période
     var echP = dessinerPression(tranche(pression, new Date(debut), fin), { muted: muted, pres: css("--pres"), ink: ink }, aLab, pEchP, repP, pression.filter(function (p) { return p.t <= fin; }));
